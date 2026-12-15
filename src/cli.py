@@ -293,6 +293,36 @@ def cmd_agreement(a, conn):
     agreement.report_fleiss(names, agreement.fleiss_kappa(ratings))
 
 
+# ---------------------------------------------------------------- the agent
+def cmd_agent_run(a, conn):
+    """Investigate one item and PROPOSE a label. Nothing is written to
+    `labels`: a proposal becomes a label only when a human approves it."""
+    from . import agent, models, tools
+
+    sid = freeze.get_id(conn, a.snapshot)
+    if sid is None:
+        sys.exit(f"no snapshot {a.snapshot!r}")
+    client = models.client_from_env()
+    ctx = tools.ToolContext(conn=conn, snapshot_id=sid)
+    trace = agent.Trace()
+
+    print(f"agent: {client.name}  item {a.item}  snapshot {a.snapshot!r}  "
+          f"max_steps {a.max_steps}\n")
+    outcome = agent.agent(a.item, ctx, client, max_steps=a.max_steps, trace=trace)
+    trace.print()
+    run_id = trace.save(conn, sid, a.item, client.name, outcome)
+
+    print()
+    if outcome["status"] == "proposed":
+        p = outcome["proposal"]
+        print(f"  PROPOSAL  {p['label']}  (confidence {p['confidence']})")
+        print(f"    reason: {p['reason']}")
+        print(f"    rule:   {p['policy_rule']}")
+    else:
+        print(f"  STOPPED: {outcome.get('reason')}  — no proposal (fails closed)")
+    print(f"\n  {outcome['steps']} steps · saved as agent run {run_id}")
+
+
 # ---------------------------------------------------------------- wiring
 def main():
     p = argparse.ArgumentParser(prog="content-review")
@@ -412,6 +442,12 @@ def main():
     dd.add_argument("--min-precision", type=float, default=0.5,
                     help="the floor you shipped with; live must fail it after drift")
     dd.set_defaults(fn=cmd_demo_drift)
+
+    ar = sub.add_parser("agent-run", help="agent investigates one item and proposes a label")
+    ar.add_argument("--snapshot", required=True)
+    ar.add_argument("--item", required=True)
+    ar.add_argument("--max-steps", type=int, default=8)
+    ar.set_defaults(fn=cmd_agent_run)
 
     a = p.parse_args()
     conn = db.init()

@@ -152,9 +152,9 @@ keyword    vs human:andriy   n=6  kappa=0.0000 (slight)       observed=0.5000
 items a person actually judged, it carried no signal at all. v2 reaches 0.6667. That is the same
 climb as Demo 2, measured against a human instead of a file.
 
-⚠️ **n=6.** A kappa on six items is indicative, not conclusive. Say that before anyone asks.
+⚠️ **n=6.** A kappa on six items is indicative, not conclusive.
 
-**Three things to land, and they are the ones that map to the role:**
+**What this demo shows:**
 
 1. **A human opens the review; the agent assembles.** The agent gathers the post, its comments
    and replies into one queue item. It does not decide. That ordering *is* the product — the tool
@@ -170,8 +170,8 @@ climb as Demo 2, measured against a human instead of a file.
    become new golden entries. The eval gets harder as the labeler improves rather than staying
    a fixed bar that gets easier to clear.
 
-> If only two demos fit, run this one and Demo 2. Demo 0 shows the product and that the agent
-> tracks a person; Demo 2 shows you can prove an improvement and catch what it broke.
+> Demo 0 shows the product and whether the agent tracks a person; Demo 2 shows how an
+> improvement is proven and how a regression it introduces gets caught.
 
 ---
 
@@ -246,7 +246,7 @@ kappa           v1  0.2025 (slight)    observed 0.6111
                 v2  0.5610 (moderate)  observed 0.7778
 ```
 
-**The three things to land:**
+**What this demo shows:**
 
 1. **The fix follows from the errors.** Both v1 buckets are adversarial — quoted content causing
    false positives, obfuscation causing false negatives. v2 strips quoted spans and normalises
@@ -261,7 +261,7 @@ kappa           v1  0.2025 (slight)    observed 0.6111
    0.20 — the marginals are skewed, so most of that agreement is free. Quote kappa, or quote
    both, never raw agreement alone.
 
-Optional, if the conversation goes there:
+Further commands:
 
 ```bash
 python3 -m src.cli sweep   --snapshot base --labeler keyword-v2   # operating points
@@ -298,7 +298,7 @@ Without `agent-label` first, that sequence is **~90 model calls** and each block
 disagree with the last. With it, it is 18 calls and every block reports the same numbers.
 `--fresh` on any command forces re-invocation when you actually want it.
 
-> **The point worth making out loud:** the snapshot pins the *inputs* so a rerun is
+> **Why the single pass matters:** the snapshot pins the *inputs* so a rerun is
 > byte-identical. Until `agent-label` is the single pass, nothing pins the *outputs* — and
 > with a model you don't control, that is the same reproducibility problem the freezing
 > layer exists to solve, one layer up. **I froze the data and left the model unfrozen.**
@@ -435,21 +435,9 @@ a person noticing three weeks later.
 
 ---
 
-## 8-hour build plan
+## Roadmap
 
-| Hr | Work | Done when |
-|----|------|-----------|
-| 1 | `init`, `fetch` a real thread, inspect the tree | ~40 items in `items` |
-| 2 | Review workflow: open → show → label → complete | **Phase 1 done** |
-| 3 | Hand-label the golden set (aim 80–120; 50% clear / 30% ambiguous / 20% adversarial) | `data/golden.jsonl` |
-| 4 | `freeze` + `verify`; confirm snapshot integrity | snapshot listed, 0 tampered |
-| 5 | `eval` with keyword baseline; read the per-slice table | baseline numbers recorded |
-| 6 | Fill in `LLMLabeler._call()`; run `agent-label` | **Phase 2 agentic labeling done** |
-| 7 | Compare LLM vs baseline; tune the gate; wire the GitHub Action | red build on regression |
-| 8 | README polish + full end-to-end run | pipeline runs clean from `init` |
-
-**Stretch (only if hours remain):** LLM-as-judge for reasoning quality, plus
-judge/human agreement (Cohen's κ) — an unvalidated judge is just vibes.
+Architecture, what exists today, and what each iteration adds: [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ---
 

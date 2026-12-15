@@ -61,6 +61,28 @@ CREATE TABLE IF NOT EXISTS labels (
   created_at  TEXT
 );
 
+-- One agent investigation of one item. `proposal_json` is a PROPOSAL:
+-- nothing here is a label until a human approves it.
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  snapshot_id    INTEGER,
+  item_id        TEXT,
+  model          TEXT,
+  status         TEXT,                       -- proposed | stopped
+  proposal_json  TEXT,
+  steps          INTEGER,
+  created_at     TEXT
+);
+
+-- Every model turn and tool call of a run. Debugging now; eval traces and
+-- the raw material for record/replay later.
+CREATE TABLE IF NOT EXISTS agent_steps (
+  run_id        INTEGER,
+  step          INTEGER,
+  kind          TEXT,                        -- model | tool
+  payload_json  TEXT
+);
+
 CREATE TABLE IF NOT EXISTS eval_runs (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   snapshot_id   INTEGER,
