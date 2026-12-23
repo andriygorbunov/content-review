@@ -1,14 +1,19 @@
 # System design
 
-**Status:** draft · **Covers:** the whole platform. Details belong in the [component docs](README.md#status).
+**Status:** interview · **Covers:** the whole platform. Details belong in the [component docs](README.md#status).
+
+> Sections 2 to 4 are a first proposal, written before the interview in step 2 of the [method](README.md). Expect them to change.
 
 ## 1. The problem
 
-A content review system has to answer two questions. Is this item violating? And did our last change make the answers
-better or worse?
+A content review system has to decide whether an item is violating, and has to know whether its last change made those
+decisions better or worse. Here the second part works for simple keyword labelers, because they are scored on frozen
+content. It doesn't work for the agent: its runs can't be repeated or scored, and it sometimes gets stuck. Its
+proposals also go nowhere, because a human has no way to approve them. So we can't yet say whether the agent is any good.
 
-The second question is solved here for simple labelers. Content is frozen into snapshots, so when a score moves, the
-data can't be the cause. It is not solved for the agent:
+## 2. The technical plan
+
+### What is missing today
 
 - **The agent is not measured.** `agent-run` reviews one item and saves a trace, but no eval reads it. Precision,
   recall and kappa cover only the keyword labelers.
@@ -21,7 +26,7 @@ data can't be the cause. It is not solved for the agent:
   labeler only with its own earlier run, so it misses a regression from `keyword` to `keyword-v2`. CI also starts from
   an empty database, so there would be no earlier run to compare with.
 
-## 2. Goals and non-goals
+### Scope
 
 **Goals**
 
@@ -38,8 +43,6 @@ data can't be the cause. It is not solved for the agent:
 - A web app or a hosted service.
 - Labeling without a human. See open question 3.
 - High volume. The golden set is tens of items, and SQLite is enough.
-
-## 3. Technical plan
 
 ### How the parts fit
 
@@ -112,7 +115,7 @@ Precision alone would improve if the agent simply stopped on every hard item.
 **D10. The regression baseline is a file in git.** The gate compares a new result with that file, so it works across
 labelers and on a fresh CI machine.
 
-## 4. Alternatives considered
+## 3. Alternatives
 
 | Alternative | Why not |
 |---|---|
@@ -124,7 +127,7 @@ labelers and on a fresh CI machine.
 | Fill in the Anthropic stub in `LLMLabeler` first | `ModelClient` already reaches a working provider. One client for the labeler, agent and judge is less code. |
 | Live web demo | Needs hosting and a key. A static report made from recordings can't break. |
 
-## 5. Detailed implementation
+## 4. Detailed implementation
 
 Build in the order of the [status table](README.md#status), one pull request per component. Expected files:
 
@@ -149,7 +152,7 @@ Build in the order of the [status table](README.md#status), one pull request per
 
 Each component doc turns its rows into exact steps, function signatures and tests.
 
-## 6. Tests and done when
+### Done when
 
 - [ ] Unit tests cover each component with `FakeClient` and pass in CI.
 - [ ] A recorded run replays with the network off and gives the same proposal and steps.
@@ -159,7 +162,13 @@ Each component doc turns its rows into exact steps, function signatures and test
 - [ ] A pull request that adds false positives to one slice fails.
 - [ ] The report opens as a local file and shows a proposed run, a stopped run and the eval.
 
-## 7. Open questions
+---
+
+## Working notes
+
+Not part of the design. The open questions must be empty before the readiness check.
+
+### Open questions
 
 1. **What does the judge score?** *Proposal:* whether the reason is supported by the item and the cited policy rule.
    The golden set already checks the label, so judging the label again adds little.
@@ -174,7 +183,7 @@ Each component doc turns its rows into exact steps, function signatures and test
    truth for scores.
 6. **What are the pass marks for the agent?** *Proposal:* set them after the first full recorded run, not before.
 
-## 8. Goldfish log
+### Goldfish log
 
 | Date | Check | Result | What changed in the doc |
 |---|---|---|---|

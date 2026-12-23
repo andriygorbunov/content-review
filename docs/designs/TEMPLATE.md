@@ -4,34 +4,38 @@
 
 ## 1. The problem
 
-What is wrong or missing today, in plain English. No solution yet.
+Three to five sentences in plain English. A casual reader should see what we want to achieve. No solution yet.
 
-## 2. Goals and non-goals
+## 2. The technical plan
 
-## 3. Technical plan
+The big parts and how they fit together, in prose with little jargon and a block diagram. What is in and out of scope.
 
-The main parts and how they fit together. Prose and a diagram. Short pseudocode is fine, real code is not.
+## 3. Alternatives
 
-## 4. Alternatives considered
+Every major idea we rejected, and why, so that a later session doesn't propose it again.
 
-What was rejected and why, so that a later session doesn't propose it again.
+## 4. Detailed implementation
 
-## 5. Detailed implementation
-
-Steps in order, then every file to create or change:
+The longest section. Exact steps in order, then every single file to create or change, with the reason.
 
 | File | Change | Why |
 |---|---|---|
 
-## 6. Tests and done when
+### Done when
 
-What can be checked, and how.
+What we will check to decide that this works. Agree on it during the interview, before any code.
 
-## 7. Open questions
+---
 
-Must be empty before the readiness check.
+## Working notes
 
-## 8. Goldfish log
+Not part of the design. The open questions must be empty before the readiness check.
+
+### Open questions
+
+1. 
+
+### Goldfish log
 
 | Date | Check | Result | What changed in the doc |
 |---|---|---|---|

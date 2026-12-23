@@ -9,11 +9,7 @@ repeated `{"": ""}` until the step limit, and the item got no label. The error i
 the tool accepts, and nothing notices that the same call keeps failing. `.env.example` also doesn't list
 `GROQ_API_KEY`, which the agent needs by default.
 
-## 2. Goals and non-goals
-
-*To design.*
-
-## 3. Technical plan
+## 2. The technical plan
 
 *To design.* Starting points to argue with:
 
@@ -22,28 +18,34 @@ the tool accepts, and nothing notices that the same call keeps failing. `.env.ex
 - The same failing call twice in a row stops the run with its own reason, separate from the step limit.
 - A test checks that the invalid JSON error tells the model how to fix it. Today's test only checks that the call fails.
 
-## 4. Alternatives considered
+## 3. Alternatives
 
 *To design.*
 
-## 5. Detailed implementation
+## 4. Detailed implementation
 
-*To design.* Expected files are listed in the [system doc](../system.md#5-detailed-implementation).
+*To design.* Expected files are listed in the [system doc](../system.md#4-detailed-implementation).
 
 | File | Change | Why |
 |---|---|---|
 
-## 6. Tests and done when
+### Done when
 
 *To design.*
 
-## 7. Open questions
+---
+
+## Working notes
+
+Not part of the design. The open questions must be empty before the readiness check.
+
+### Open questions
 
 1. Which section names does `policy.md` offer, and what happens with an unknown one?
 2. Does "the same call" mean the same tool with the same arguments, or any failure of that tool?
 3. The failure is intermittent. How many clean live runs of item 3 count as fixed?
 
-## 8. Goldfish log
+### Goldfish log
 
 | Date | Check | Result | What changed in the doc |
 |---|---|---|---|

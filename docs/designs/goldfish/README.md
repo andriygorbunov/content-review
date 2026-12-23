@@ -29,3 +29,10 @@ Run them in this order.
 > List every question you would need answered first. Then say GO or NO-GO.
 
 **Pass:** GO with no questions. Then a human reads the doc and approves it.
+
+## After the code: harsh review
+
+> Assume this code is poor. Read `<doc>` and the change, and find everything wrong with it: bugs, departures from the
+> doc, confusing names, and long stretches with no comment. Be blunt.
+
+**Pass:** the remaining points are trivial.

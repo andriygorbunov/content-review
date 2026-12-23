@@ -8,11 +8,7 @@ An agent run can't be repeated. The snapshot fixes the content, but each run cal
 can't run the agent at all. `agent_steps` stores what happened, but nothing can play it back, and the database is
 gitignored.
 
-## 2. Goals and non-goals
-
-*To design.*
-
-## 3. Technical plan
+## 2. The technical plan
 
 *To design.* Starting points to argue with:
 
@@ -20,22 +16,28 @@ gitignored.
 - Recording and replaying wrap a `ModelClient`, so the agent loop doesn't change for model calls.
 - `lookup_author` is the first live tool, and the only one whose results are recorded.
 
-## 4. Alternatives considered
+## 3. Alternatives
 
 *To design.*
 
-## 5. Detailed implementation
+## 4. Detailed implementation
 
-*To design.* Expected files are listed in the [system doc](../system.md#5-detailed-implementation).
+*To design.* Expected files are listed in the [system doc](../system.md#4-detailed-implementation).
 
 | File | Change | Why |
 |---|---|---|
 
-## 6. Tests and done when
+### Done when
 
 *To design.*
 
-## 7. Open questions
+---
+
+## Working notes
+
+Not part of the design. The open questions must be empty before the readiness check.
+
+### Open questions
 
 1. What exactly goes into the request key, and in what stable order?
 2. One file per run, or one per request?
@@ -43,7 +45,7 @@ gitignored.
 4. Which author fields are needed, and can the username be left out of the file?
 5. The seed's authors are made up. Which snapshot does `lookup_author` run on?
 
-## 8. Goldfish log
+### Goldfish log
 
 | Date | Check | Result | What changed in the doc |
 |---|---|---|---|

@@ -8,11 +8,7 @@ CI protects only the keyword labeler. It doesn't run the unit tests, so a broken
 gate isn't used, and it can't work in CI yet: it looks for an earlier run of the same labeler in a database that CI
 creates from scratch.
 
-## 2. Goals and non-goals
-
-*To design.*
-
-## 3. Technical plan
+## 2. The technical plan
 
 *To design.* Starting points to argue with:
 
@@ -21,28 +17,34 @@ creates from scratch.
 - Gate the replayed agent eval on precision, coverage and new false positives.
 - Keep Promptfoo optional and running on the same recordings.
 
-## 4. Alternatives considered
+## 3. Alternatives
 
 *To design.*
 
-## 5. Detailed implementation
+## 4. Detailed implementation
 
-*To design.* Expected files are listed in the [system doc](../system.md#5-detailed-implementation).
+*To design.* Expected files are listed in the [system doc](../system.md#4-detailed-implementation).
 
 | File | Change | Why |
 |---|---|---|
 
-## 6. Tests and done when
+### Done when
 
 *To design.*
 
-## 7. Open questions
+---
+
+## Working notes
+
+Not part of the design. The open questions must be empty before the readiness check.
+
+### Open questions
 
 1. Who updates the baseline, and how does a reviewer see that it was lowered?
 2. `keyword-v2` is worse than `keyword` on the ambiguous slice. Which one is the baseline?
 3. Do the replays need their own CI job?
 
-## 8. Goldfish log
+### Goldfish log
 
 | Date | Check | Result | What changed in the doc |
 |---|---|---|---|
