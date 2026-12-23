@@ -1,5 +1,7 @@
 # Design notes
 
+> New design work happens in [`docs/designs/`](designs/README.md). This file is the record of iteration 1.
+
 The system at a glance, then one section per iteration. Each iteration section says what it builds, the interface, and at least one decision with the alternative that was rejected.
 
 ## Architecture
