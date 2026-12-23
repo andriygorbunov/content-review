@@ -13,5 +13,6 @@ A content review system: an agent proposes labels, a human decides, and every ch
 
 - Plain and readable. Standard library only in the core.
 - Write the tests first. `python3 -m unittest discover -s tests -t .`
+- After a code change, run the `verify` skill before calling the work done.
 - `run_tool()` and `agent()` in `src/agent.py` are written by hand by the owner. Propose changes to them; don't make them.
 - Never commit keys or `.env`.

@@ -14,6 +14,8 @@ no command to approve or reject one, so agent work never becomes a label.
 - List pending proposals, then approve or reject each one with a person's name.
 - The label belongs to the person and links back to the agent run.
 - A rejection keeps the human's own label, which is a candidate for the golden set.
+- The current review commands accept bad input: `review-label` takes an unknown review or item, and `review-complete`
+  reports success for a review that doesn't exist. Approval shouldn't be built on that without fixing it.
 
 ## 3. Alternatives
 

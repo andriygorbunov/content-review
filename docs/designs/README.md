@@ -23,7 +23,9 @@ The elephant is one long session that knows everything we discussed. A goldfish 
 **Build.**
 
 7. A new session gets the approved doc and follows it exactly.
-8. [Harsh code review](goldfish/README.md#after-the-code-harsh-review), repeated until only trivial points are left.
+8. [Verify](../../.claude/skills/verify/SKILL.md): run the real program and try to break it. The goldfish checks test the
+   doc, and this tests the result. A wrong assumption found here goes back into the doc.
+9. [Harsh code review](goldfish/README.md#after-the-code-harsh-review), repeated until only trivial points are left.
 
 ## Status
 
