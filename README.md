@@ -7,6 +7,8 @@ A content review system with an agentic labeler and a **drift-proof eval harness
 Stdlib-only (SQLite + urllib). No API key needed to run everything except the LLM
 labeler. Built to be understood in 5 minutes and demoed in 2.
 
+> **TODO:** Parts of this page are out of date. It will be rewritten once the design is finished.
+
 ---
 
 ## Why this exists
@@ -435,9 +437,9 @@ a person noticing three weeks later.
 
 ---
 
-## Roadmap
+## Design
 
-Architecture, what exists today, and what each iteration adds: [`docs/DESIGN.md`](docs/DESIGN.md).
+What exists today and what comes next: [`docs/designs/DESIGN.md`](docs/designs/DESIGN.md).
 
 ---
 
@@ -463,3 +465,10 @@ Architecture, what exists today, and what each iteration adds: [`docs/DESIGN.md`
 > shows I introduced two new false positives in the ambiguous slice. The
 > headline went up and I still broke something. That is what the per-slice
 > gate is for."
+
+---
+
+## How this is built
+
+Design first, then code, following the
+[Elephant-Goldfish model](https://drensin.medium.com/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874).

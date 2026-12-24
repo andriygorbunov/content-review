@@ -1,8 +1,12 @@
+---
+name: goldfish
+description: "Prompts that test a design doc, or finished code, in a fresh session with no history. Use when a section of docs/designs/DESIGN.md is ready to be checked before approval, or for the harsh review after a build."
+---
+
 # Goldfish checks
 
 Run each check in a **new session with no history**. Give it the doc path and the prompt, and nothing else.
 Explaining something in the chat hides a gap in the doc, so put the answer in the doc and start a new session.
-Record each run in the doc's goldfish log.
 
 Run them in this order.
 
@@ -21,7 +25,7 @@ Run them in this order.
 > For each one, name the section, say what would go wrong, and rate it blocker, major or nitpick.
 
 **Pass:** a fresh critic finds only nitpicks. Not every finding is right. Record the ones you reject, and why, under
-"Alternatives considered".
+"Alternatives".
 
 ## 3. Readiness
 

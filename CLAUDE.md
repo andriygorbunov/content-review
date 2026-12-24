@@ -2,11 +2,13 @@
 
 A content review system: an agent proposes labels, a human decides, and every change is measured on frozen data.
 
-**Design first.** Read `docs/designs/README.md` for the method and the status of each component.
+**Design first.** `docs/designs/DESIGN.md` is the only design doc. It covers every component and its status.
 
-- Don't write code for a component until its doc and `docs/designs/system.md` are marked `approved`.
+- Don't write code for a component until the design and that component are both marked `approved` there.
 - While designing, ask questions and challenge the idea. Don't just agree. Prose and diagrams, no code.
-- When building, follow the approved doc. If you need a file it doesn't list, stop and raise it.
+- Work in this order: agree on the problem, argue about a proposal, then write the doc one section at a time. Test it with
+  the `goldfish` skill, and the owner approves it. Only then build, `verify`, and do the harsh review.
+- When building, follow the approved design. If you need a file it doesn't list, stop and raise it.
 - When something changes, update the doc in the same pull request. Keep the README of each folder you touch correct.
 
 **Code**
