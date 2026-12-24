@@ -2,14 +2,20 @@
 
 **Status:** interview · **Covers:** the whole platform. Details belong in the [component docs](README.md#status).
 
-> Sections 2 to 4 are a first proposal, written before the interview in step 2 of the [method](README.md). Expect them to change.
+> Sections 2 to 4 are a first proposal, written before the interview in step 2 of the [method](README.md). Expect them to
+> change. Where they conflict with section 1 or the [interview decisions](#interview-decisions), those win.
 
 ## 1. The problem
 
-A content review system has to decide whether an item is violating, and has to know whether its last change made those
-decisions better or worse. Here the second part works for simple keyword labelers, because they are scored on frozen
-content. It doesn't work for the agent: its runs can't be repeated or scored, and it sometimes gets stuck. Its
-proposals also go nowhere, because a human has no way to approve them. So we can't yet say whether the agent is any good.
+Human reviewers spend much of their time on routine cases that an agent could handle, which leaves less time for the
+hard ones. But moderation mistakes hurt users and the company's reputation, and people stay accountable for every
+decision, including the ones an agent makes. So an agent should decide alone only where it has proven to be reliable,
+and send everything else to a person.
+
+Being reliable once isn't enough. Content, models, policy and the system itself keep changing, and any of them can
+quietly make decisions worse. We want to automate more reviews while keeping decision quality at an agreed level, and to
+trace each improvement or regression to the change that caused it. When a reviewer disagrees with the agent, that should
+make the next version better, and we should be able to prove that it did.
 
 ## 2. The technical plan
 
@@ -167,6 +173,18 @@ Each component doc turns its rows into exact steps, function signatures and test
 ## Working notes
 
 Not part of the design. The open questions must be empty before the readiness check.
+
+### Interview decisions
+
+Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
+
+1. **The agent may decide some cases alone, for both `violating` and `ok`.** Unsure cases go to a person. This replaces
+   the "labeling without a human" non-goal and rule 3, and answers open question 3.
+2. **Reviewer disagreement feeds the next version.** We change the prompt, policy, tools, thresholds or model, never the
+   model's weights.
+3. **Noticing that the world has changed is designed for, but left out of the demo.**
+4. **Add about 300 public comments from Civil Comments** (CC0) to the 18 handwritten items. This answers open question 2.
+5. **Models can run locally through Ollama**, so that recording isn't held back by a daily request limit.
 
 ### Open questions
 
