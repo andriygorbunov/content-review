@@ -1,12 +1,12 @@
-# System design
+# Design
 
 **Status:** in discussion, not ready to build from.
 
-This is the master design for the whole platform. Each component has its [own doc](README.md#status) with the details.
+This is the design for the whole platform, including each component.
 
 Only section 1 and the decisions [already built](#decisions-already-built) are up to date. The rest of sections 2 to 4 is
-an early guess and will be rewritten. Until then, follow section 1 and the [list of decisions](#interview-decisions) at
-the end.
+an early guess and will be rewritten. Until then, follow section 1 and the [decisions so far](#decisions-so-far) at the
+end.
 
 ## 1. The problem
 
@@ -93,15 +93,149 @@ Green exists today. Yellow is planned. The CI box means the agent gate; CI alrea
 
 ### Components
 
-| # | Component | Takes | Gives |
-|---|---|---|---|
-| 1 | Agent robustness | a snapshot item | a proposal, or a stop with a specific reason |
-| 2 | Record and replay | a live run | recordings that reproduce the run offline |
-| 3 | Agent eval | replayed runs, golden set | precision, recall and coverage, overall and per slice |
-| 4 | Golden set and judge | proposals, human ratings | reason scores, judge-to-human kappa |
-| 5 | CI gates | eval results, saved baseline | pass or fail on a pull request |
-| 6 | Human approval | a proposal | a label with a person's name on it |
-| 7 | Report and demo | recordings, eval results | a static page and a GIF of it |
+Listed in the order we plan to build them. A component is built only once its status is `approved`.
+
+| # | Component | Takes | Gives | Status |
+|---|---|---|---|---|
+| 1 | Agent robustness | a snapshot item | a proposal, or a stop with a specific reason | not designed |
+| 2 | Record and replay | a live run | recordings that reproduce the run offline | not designed |
+| 3 | Agent eval | replayed runs, golden set | precision, recall and coverage, overall and per slice | not designed |
+| 4 | Golden set and judge | proposals, human ratings | reason scores, judge-to-human kappa | not designed |
+| 5 | CI gates | eval results, saved baseline | pass or fail on a pull request | not designed |
+| 6 | Human approval | a proposal | a label with a person's name on it | not designed |
+| 7 | Report and demo | recordings, eval results | a static page and a GIF of it | not designed |
+
+#### 1. Agent robustness
+
+The default model sometimes sends broken arguments, and repeats them until the step limit. The error it gets back doesn't
+say which arguments the tool accepts, and nothing notices that the same call keeps failing. `.env.example` also doesn't
+list `GROQ_API_KEY`, which the agent needs by default.
+
+*Ideas so far*
+
+- `get_policy` gets an optional `section` argument, so the model never faces a tool with no arguments.
+- When arguments are wrong, `run_tool()` lists the ones the tool accepts, read from `TOOLS`.
+- The same failing call twice in a row stops the run with its own reason, separate from the step limit.
+- A test checks that the invalid JSON error tells the model how to fix it. Today's test only checks that the call fails.
+
+*Open questions*
+
+- Which section names does `policy.md` offer, and what happens with an unknown one?
+- Does "the same call" mean the same tool with the same arguments, or any failure of that tool?
+- The failure is intermittent. How many clean live runs of item 3 count as fixed?
+
+#### 2. Record and replay
+
+An agent run can't be repeated. The snapshot fixes the content, but each run calls a live model. CI has no key, so it
+can't run the agent at all. `agent_steps` stores what happened, but nothing can play it back, and the database is
+gitignored. Depends on 1.
+
+*Ideas so far*
+
+- Follow D6, D7 and D8 below.
+- Recording and replaying wrap a `ModelClient`, so the agent loop doesn't change for model calls.
+- `lookup_author` is the first live tool, and the only one whose results are recorded.
+
+*Open questions*
+
+- What exactly goes into the request key, and in what stable order?
+- One file per run, or one per request?
+- Is a missing recording a hard error everywhere, or only in CI?
+- Which author fields are needed, and can the username be left out of the file?
+- The seed's authors are made up. Which snapshot does `lookup_author` run on?
+
+#### 3. Agent eval
+
+We don't know how good the agent is. The evals score labelers that map text to a label. The agent works on an item in a
+thread, and it can stop with no label, which the current metrics can't express. Depends on 2.
+
+*Ideas so far*
+
+- Replay the agent over every golden item and reuse the metrics in `evals.py`.
+- Report coverage next to precision and recall, overall and per slice (D9).
+- Compare with `keyword-v2` on the same snapshot.
+
+*Open questions*
+
+- Does a stopped run on a violating item count against recall, or only against coverage?
+- Do we also score behavior, such as reading the policy before submitting?
+- How do agent results fit in `eval_runs`, so that `history` and `compare` keep working?
+- `labeler_version` doesn't know about the agent's prompt and tools. What identifies an agent version?
+
+#### 4. Golden set and judge
+
+The golden set has 18 items, so one item moves the score by several points and kappa means little. Nothing checks the
+agent's reasons either: a right label with a wrong reason looks like a success. `LLMLabeler._call()` is still a stub, so
+there is no single-prompt model to compare the agent with. Depends on 3.
+
+*Ideas so far*
+
+- Grow the golden set, with enough items in each slice to report.
+- The judge scores whether the reason is supported. `agreement.py` already measures kappa between raters.
+- The judge uses a different model from the agent.
+- `LLMLabeler` calls the shared `ModelClient`.
+
+*Open questions* (see also open question 1 at the end)
+
+- How many reasons will a human rate, and is that done before seeing the judge's score?
+- What kappa is good enough to trust the judge?
+- How are items split, so that prompts aren't tuned on the items that score them?
+
+#### 5. CI gates
+
+CI protects only the keyword labeler. It doesn't run the unit tests, so a broken agent still shows green. The slice gate
+isn't used, and it can't work in CI yet: it looks for an earlier run of the same labeler in a database that CI creates
+from scratch. Depends on 3.
+
+*Ideas so far*
+
+- Run the unit tests on every push. This depends on nothing else and can go first.
+- Compare with a baseline file in git (D10), and correct the README's claim about `--no-slice-regression`.
+- Gate the replayed agent eval on precision, coverage and new false positives.
+- Keep Promptfoo optional and running on the same recordings.
+
+*Open questions*
+
+- Who updates the baseline, and how does a reviewer see that it was lowered?
+- `keyword-v2` is worse than `keyword` on the ambiguous slice. Which one is the baseline?
+- Do the replays need their own CI job?
+
+#### 6. Human approval
+
+The agent's proposal is saved in `agent_runs` and stops there. There is no command to approve or reject one, so agent work
+never becomes a label. Depends on 1.
+
+*Ideas so far*
+
+- List pending proposals, then approve or reject each one with a person's name.
+- The label belongs to the person and links back to the agent run.
+- A rejection keeps the human's own label, which is a candidate for the golden set.
+- The current review commands accept bad input: `review-label` takes an unknown review or item, and `review-complete`
+  reports success for a review that doesn't exist. Approval shouldn't be built on that without fixing it.
+
+*Open questions* (see also open question 4 at the end)
+
+- Is approval part of an open review, or a separate queue?
+- Where do stopped runs go, so that a human still sees those items?
+- Can an approved label be changed?
+
+#### 7. Report and demo
+
+It takes a terminal and several commands to see what the project does. The README is long, and demo 3 can't run because it
+depends on a stub. Depends on 2 and 3.
+
+*Ideas so far*
+
+- A `report` command writes one static HTML page from recordings and eval results. It needs no key and no server.
+- It shows a proposed run, a stopped run and the eval results.
+- The README opens with a short GIF of that page and gets much shorter.
+- Built last, when the recordings are stable.
+
+*Open questions*
+
+- Which two runs tell the story best?
+- Is the page committed, or published with GitHub Pages?
+- What happens to the four demo scripts?
 
 ### Decisions already built
 
@@ -160,7 +294,7 @@ labelers and on a fresh CI machine.
 
 ## 4. Detailed implementation
 
-Build in the order of the [status table](README.md#status), one pull request per component. Expected files:
+Build in the order of the [components table](#components), one pull request per component. Expected files:
 
 | File | Change | Component |
 |---|---|---|
@@ -181,7 +315,7 @@ Build in the order of the [status table](README.md#status), one pull request per
 | `src/report.py` | New. Writes the static HTML report | 7 |
 | `README.md`, `demo/` | Shorter README with the GIF; updated scripts | 7 |
 
-Each component doc turns its rows into exact steps, function signatures and tests.
+Before a component is built, its section above turns these rows into exact steps, function signatures and tests.
 
 ### Done when
 
@@ -197,9 +331,9 @@ Each component doc turns its rows into exact steps, function signatures and test
 
 ## Working notes
 
-Not part of the design. The open questions must be empty before the readiness check.
+Not part of the design. Every open question must be answered before we build.
 
-### Interview decisions
+### Decisions so far
 
 Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
 
@@ -215,18 +349,13 @@ Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
 
 1. **What does the judge score?** *Proposal:* whether the reason is supported by the item and the cited policy rule.
    The golden set already checks the label, so judging the label again adds little.
-2. **Where do the extra golden items come from?** Answered by interview decision 4. *Earlier proposal:* write them by hand, 60 to 80 in total. Real Hacker News
-   comments are more realistic, but this repository is public, and it would publish real people's comments marked
-   "violating". The same concern applies to usernames in recordings of `lookup_author`.
-3. **Is auto-labeling in scope?** Answered by interview decision 1. *Earlier proposal:* leave it out. With 60 correct
+2. **Where do the extra golden items come from?** Answered by decision 4 above. *Earlier proposal:* write them by hand,
+   60 to 80 in total. Real Hacker News comments are more realistic, but this repository is public, and it would publish
+   real people's comments marked "violating". The same concern applies to usernames in recordings of `lookup_author`.
+3. **Is auto-labeling in scope?** Answered by decision 1 above. *Earlier proposal:* leave it out. With 60 correct
    `ok` items and no mistakes, the real false positive rate could still be about 5%.
 4. **Is human approval a plain command or a LangGraph port?** *Proposal:* a plain command first, because the main
    promise depends on it. LangGraph stays optional.
 5. **What does Promptfoo add?** *Proposal:* a thin config that replays the same recordings, so there is one source of
    truth for scores.
 6. **What are the pass marks for the agent?** *Proposal:* set them after the first full recorded run, not before.
-
-### Goldfish log
-
-| Date | Check | Result | What changed in the doc |
-|---|---|---|---|

@@ -18,7 +18,7 @@ export CR_DB=$(mktemp -d)/verify.db
    python3 -m src.cli agreement --snapshot base --raters keyword-v2,golden --by-slice --min-kappa 0.40
    python3 -m src.cli verify --snapshot base
    ```
-   Then run the commands your change touches, and check each point under "Done when" in the component's design doc.
+   Then run the commands your change touches, and check each point under "Done when" for the component in `docs/designs/DESIGN.md`.
 3. **Try to break it.** Pick what fits the change: an unknown snapshot, item or labeler; empty, very long or non-English
    text; the same command twice; a missing key; a run that hits the step limit. A bad input should give a clear message
    and a non-zero exit code. It must never give a `violating` label.

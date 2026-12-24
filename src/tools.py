@@ -2,7 +2,7 @@
 
 Every tool:
   * takes a ToolContext first (where to read from), then keyword arguments
-  * reads the FROZEN snapshot or policy.md, never live `items` (D4 in system.md)
+  * reads the FROZEN snapshot or policy.md, never live `items` (D4 in DESIGN.md)
   * returns a plain Python value, or raises ValueError with a message written
     for the model: the loop sends that message back so the model can recover
 
