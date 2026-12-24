@@ -437,7 +437,7 @@ a person noticing three weeks later.
 
 ## Roadmap
 
-Architecture, what exists today, and what each iteration adds: [`docs/DESIGN.md`](docs/DESIGN.md).
+The master design, including what exists today and what comes next: [`docs/designs/system.md`](docs/designs/system.md).
 
 ---
 

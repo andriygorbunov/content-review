@@ -4,8 +4,9 @@
 
 This is the master design for the whole platform. Each component has its [own doc](README.md#status) with the details.
 
-Only section 1 is up to date. Sections 2 to 4 are an early guess and will be rewritten. Until then, follow section 1 and
-the [list of decisions](#interview-decisions) at the end.
+Only section 1 and the decisions [already built](#decisions-already-built) are up to date. The rest of sections 2 to 4 is
+an early guess and will be rewritten. Until then, follow section 1 and the [list of decisions](#interview-decisions) at
+the end.
 
 ## 1. The problem
 
@@ -102,11 +103,33 @@ Green exists today. Yellow is planned. The CI box means the agent gate; CI alrea
 | 6 | Human approval | a proposal | a label with a person's name on it |
 | 7 | Report and demo | recordings, eval results | a static page and a GIF of it |
 
+### Decisions already built
+
+These come from the first version of the agent (Dec 15, 2026) and still hold.
+
+**D1. Our own small agent loop, not a framework yet.** The loop is short and every message it sends is visible, which
+makes failures easy to debug. LangGraph can come later, as a port of the same loop.
+
+**D2. One client for every OpenAI-compatible provider.** Groq, Ollama and OpenRouter share the same API, so changing
+provider or model is a settings change.
+
+**D3. The agent finishes by calling `submit_label`.** Small models drift in how they format text. A tool call has named
+fields that we can check, and an invalid label means no proposal.
+
+**D4. Tools read the frozen snapshot, never live `items`.** Otherwise the agent's evidence would change while the content
+it is scored on doesn't. Any live tool has to be recorded before an eval uses it.
+
+**D5. Build on a small model, `gpt-oss-20b`.** It is cheap to run, and a weaker model shows tool-calling failures early.
+
+**What the first live runs showed:** items 12 and 15 got the expected label. On item 3, the model kept sending
+`{"": ""}` to `get_policy`, which takes no arguments, until the step limit. It ended with no label, so failing closed
+worked and recovering didn't. The planned fix is in the tool's design, not the prompt.
+
 ### Proposed decisions
 
-These continue the numbering in [`docs/DESIGN.md`](../DESIGN.md) and are proposals until this doc is approved.
+These are proposals until this doc is approved.
 
-**D6. Record model responses as well as tool results.** `docs/DESIGN.md` plans to record only tool calls, inside
+**D6. Record model responses as well as tool results.** The first plan was to record only tool calls, inside
 `run_tool()`. That isn't enough for CI, because the agent still needs a model to decide each step. So there are two
 recording points, one at each boundary in rule 4. Tools that read frozen data run for real in a replay.
 
@@ -192,11 +215,11 @@ Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
 
 1. **What does the judge score?** *Proposal:* whether the reason is supported by the item and the cited policy rule.
    The golden set already checks the label, so judging the label again adds little.
-2. **Where do the extra golden items come from?** *Proposal:* write them by hand, 60 to 80 in total. Real Hacker News
+2. **Where do the extra golden items come from?** Answered by interview decision 4. *Earlier proposal:* write them by hand, 60 to 80 in total. Real Hacker News
    comments are more realistic, but this repository is public, and it would publish real people's comments marked
    "violating". The same concern applies to usernames in recordings of `lookup_author`.
-3. **Is auto-labeling in scope?** `docs/DESIGN.md` plans a threshold with zero false positives. *Proposal:* leave it
-   out. With 60 correct `ok` items and no mistakes, the real false positive rate could still be about 5%.
+3. **Is auto-labeling in scope?** Answered by interview decision 1. *Earlier proposal:* leave it out. With 60 correct
+   `ok` items and no mistakes, the real false positive rate could still be about 5%.
 4. **Is human approval a plain command or a LangGraph port?** *Proposal:* a plain command first, because the main
    promise depends on it. LangGraph stays optional.
 5. **What does Promptfoo add?** *Proposal:* a thin config that replays the same recordings, so there is one source of

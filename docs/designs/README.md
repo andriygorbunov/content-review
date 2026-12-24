@@ -17,7 +17,7 @@ The elephant is one long session that knows everything we discussed. A goldfish 
 
 **Test it on goldfish.**
 
-5. Run the [three checks](goldfish/README.md): comprehension, critic, readiness. Fix the doc, not the chat.
+5. Run the [three checks](goldfish-checks.md): comprehension, critic, readiness. Fix the doc, not the chat.
 6. The owner reads the doc and approves it.
 
 **Build.**
@@ -25,7 +25,7 @@ The elephant is one long session that knows everything we discussed. A goldfish 
 7. A new session gets the approved doc and follows it exactly.
 8. [Verify](../../.claude/skills/verify/SKILL.md): run the real program and try to break it. The goldfish checks test the
    doc, and this tests the result. A wrong assumption found here goes back into the doc.
-9. [Harsh code review](goldfish/README.md#after-the-code-harsh-review), repeated until only trivial points are left.
+9. [Harsh code review](goldfish-checks.md#after-the-code-harsh-review), repeated until only trivial points are left.
 
 ## Status
 
@@ -45,7 +45,7 @@ No component is built until both its own doc and the system doc are `approved`.
 
 ## Notes
 
-- [`docs/DESIGN.md`](../DESIGN.md) is the record of iteration 1 and holds decisions D1 to D5. Where it and an approved
-  doc here differ, the approved doc wins.
+- [`system.md`](system.md) is the master design doc. The component docs hold the details, and the root `README.md` is for
+  visitors.
 - The `README.md` in each code folder gives a new session quick context. AI-written ones are often wrong, so the owner
   checks them. They can go once the design docs mention every code file.
