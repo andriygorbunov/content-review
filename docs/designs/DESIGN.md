@@ -22,6 +22,43 @@ make the next version better, and we should be able to prove that it did.
 
 ## 2. The technical plan
 
+### Metrics
+
+*Proposed, not agreed yet.*
+
+We push one number up, and two limits must never break.
+
+| Metric | Meaning | Target in the demo |
+|---|---|---|
+| **Automation rate** (top line) | Of all comments, the share the agent decides alone | As high as possible |
+| **Wrong removals** (limit) | Of the comments it marks `violating` alone, the share that were fine | At most 5% |
+| **Missed violations** (limit) | Of all truly violating comments, the share it cleared alone as `ok` | At most 5% |
+
+A change ships only if both limits hold. Among the changes that pass, the higher automation rate wins.
+
+- **Comments sent to a person** lower the automation rate and never count as mistakes. A run that stops early is sent to a
+  person too.
+- **Possible threats always go to a person,** however confident the agent is. On the held-out comments, the number of
+  real threats it clears alone must be zero.
+- **We don't use precision for `ok`.** Most comments are fine, so an agent that clears everything would score well and
+  miss every threat.
+- **We report every slice,** because a better total can hide a worse group.
+
+**What the numbers can prove.** A limit holds only if we can claim it with 95% confidence, not just because the measured
+share is under 5%. That takes at least 59 comments with no mistakes, or 93 with one. It applies to each limit separately:
+to the comments the agent marks `violating` alone, and to the truly violating ones. So about half of the 200 held-out
+comments should be violating. Real traffic has far fewer, so the demo's automation rate doesn't predict a real one, and
+the report must say so. A real product would need tighter limits and more data.
+
+**Comparing two versions**
+
+1. Change one thing: the model, the prompt, the policy or a tool. Record the version of all of them with every score.
+2. Pick each version's confidence cutoffs on the 100 tuning comments, then score it on the 200 held-out ones. One model's
+   0.8 isn't another's 0.8.
+3. Compare comment by comment, and list the ones that got better and worse. If only 10 changed, 9 to 1 is probably real,
+   but 8 to 2 could be luck.
+4. Run the current version twice first. A gain smaller than its disagreement with itself means nothing.
+
 ### What is missing today
 
 - **The agent is not measured.** `agent-run` reviews one item and saves a trace, but no eval reads it. Precision,
@@ -99,7 +136,7 @@ Listed in the order we plan to build them. A component is built only once its st
 |---|---|---|---|---|
 | 1 | Agent robustness | a snapshot item | a proposal, or a stop with a specific reason | not designed |
 | 2 | Record and replay | a live run | recordings that reproduce the run offline | not designed |
-| 3 | Agent eval | replayed runs, golden set | precision, recall and coverage, overall and per slice | not designed |
+| 3 | Agent eval | replayed runs, golden set | automation rate and both limits, overall and per slice | not designed |
 | 4 | Golden set and judge | proposals, human ratings | reason scores, judge-to-human kappa | not designed |
 | 5 | CI gates | eval results, saved baseline | pass or fail on a pull request | not designed |
 | 6 | Human approval | a proposal | a label with a person's name on it | not designed |
@@ -152,12 +189,11 @@ thread, and it can stop with no label, which the current metrics can't express. 
 *Ideas so far*
 
 - Replay the agent over every golden item and reuse the metrics in `evals.py`.
-- Report coverage next to precision and recall, overall and per slice (D9).
+- Report the [metrics](#metrics), overall and per slice (D9).
 - Compare with `keyword-v2` on the same snapshot.
 
 *Open questions*
 
-- Does a stopped run on a violating item count against recall, or only against coverage?
 - Do we also score behavior, such as reading the policy before submitting?
 - How do agent results fit in `eval_runs`, so that `history` and `compare` keep working?
 - `labeler_version` doesn't know about the agent's prompt and tools. What identifies an agent version?
@@ -191,7 +227,7 @@ from scratch. Depends on 3.
 
 - Run the unit tests on every push. This depends on nothing else and can go first.
 - Compare with a baseline file in git (D10), and correct the README's claim about `--no-slice-regression`.
-- Gate the replayed agent eval on precision, coverage and new false positives.
+- Gate the replayed agent eval on the two limits and the automation rate.
 - Keep Promptfoo optional and running on the same recordings.
 
 *Open questions*
@@ -274,8 +310,8 @@ schemas. If someone edits the prompt, the policy or a tool, the key no longer ma
 **D8. Recordings are JSON files in git.** Databases are gitignored, so the existing `agent_steps` table never reaches
 CI. JSON files do, and their changes show up in review.
 
-**D9. The agent eval reports coverage next to precision.** Coverage is the share of items that got a proposal.
-Precision alone would improve if the agent simply stopped on every hard item.
+**D9. The agent eval always reports the automation rate next to the two limits.** The limits alone would look perfect if
+the agent sent every comment to a person. See [Metrics](#metrics).
 
 **D10. The regression baseline is a file in git.** The gate compares a new result with that file, so it works across
 labelers and on a fresh CI machine.
@@ -322,7 +358,7 @@ Before a component is built, its section above turns these rows into exact steps
 - [ ] Unit tests cover each component with `FakeClient` and pass in CI.
 - [ ] A recorded run replays with the network off and gives the same proposal and steps.
 - [ ] Editing the system prompt without recording again makes CI fail.
-- [ ] The agent has precision, recall and coverage on the full golden set.
+- [ ] The agent has an automation rate and both limits on the held-out comments.
 - [ ] Judge-to-human kappa is reported with its sample size.
 - [ ] A pull request that adds false positives to one slice fails.
 - [ ] The report opens as a local file and shows a proposed run, a stopped run and the eval.
@@ -358,4 +394,4 @@ Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
    promise depends on it. LangGraph stays optional.
 5. **What does Promptfoo add?** *Proposal:* a thin config that replays the same recordings, so there is one source of
    truth for scores.
-6. **What are the pass marks for the agent?** *Proposal:* set them after the first full recorded run, not before.
+6. **What are the pass marks for the agent?** *Proposal:* the limits in [Metrics](#metrics).
