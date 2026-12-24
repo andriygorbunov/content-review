@@ -1,9 +1,11 @@
 # System design
 
-**Status:** interview · **Covers:** the whole platform. Details belong in the [component docs](README.md#status).
+**Status:** in discussion, not ready to build from.
 
-> Sections 2 to 4 are a first proposal, written before the interview in step 2 of the [method](README.md). Expect them to
-> change. Where they conflict with section 1 or the [interview decisions](#interview-decisions), those win.
+This is the master design for the whole platform. Each component has its [own doc](README.md#status) with the details.
+
+Only section 1 is up to date. Sections 2 to 4 are an early guess and will be rewritten. Until then, follow section 1 and
+the [list of decisions](#interview-decisions) at the end.
 
 ## 1. The problem
 
