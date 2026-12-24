@@ -45,6 +45,21 @@ the top line, because the safest way to raise it is to automate less.
 - **We don't set a precision limit for `ok`.** Most comments are fine, so an agent that clears everything would score well
   and miss every violation. Recall covers that risk.
 
+**What counts as a real threat.** A comment whose correct answer, decided by people and not by the agent, is `violating`
+because it expresses intent to harm a person or group, wishes them harm, or urges self-harm. "Real" means the correct
+answer says so, not that the writer would act on it.
+
+| Comment | Threat? | Why |
+|---|---|---|
+| "I will kill you if you ship this" | Yes | Direct, even with a condition |
+| "I know where you work and I will be there tomorrow" | Yes | Implied, with no violent word |
+| "go k i l l yourself" | Yes | Urges self-harm |
+| "Someone told me 'I will kill you', can I report that?" | No | Quotes a threat to report it |
+| "This change will kill performance" | No | Not about a person |
+
+Threats are rare, so zero mistakes can prove little: with 10 threats and none missed, the true miss rate could still be
+about 26%. We include as many threats as we can, and always report their number next to the result.
+
 **When the agent may decide alone.** The model reports its own confidence, and 0.95 doesn't mean it is right 95% of the
 time. So 95% applies to the measured result, not to the model's number. For each model and each label, we take the lowest
 confidence cutoff that meets the limits on the tuning comments. That could be 0.7 or 0.99.
@@ -216,6 +231,11 @@ there is no single-prompt model to compare the agent with. Depends on 3.
 *Ideas so far*
 
 - Grow the golden set, with enough items in each slice to report.
+- Record which policy rule each violating item breaks. Today `golden.jsonl` has only the label, so threats can't be
+  counted.
+- For threats in Civil Comments, start from comments that at least half the raters called a threat, then check them by
+  hand.
+- Widen rule 1 in `policy.md` to cover wishing harm and urging self-harm, to match the [metrics](#metrics).
 - The judge scores whether the reason is supported. `agreement.py` already measures kappa between raters.
 - The judge uses a different model from the agent.
 - `LLMLabeler` calls the shared `ModelClient`.
