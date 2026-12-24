@@ -4,9 +4,9 @@
 
 This is the design for the whole platform, including each component.
 
-Only section 1 and the decisions [already built](#decisions-already-built) are up to date. The rest of sections 2 to 4 is
-an early guess and will be rewritten. Until then, follow section 1 and the [decisions so far](#decisions-so-far) at the
-end.
+Only section 1, the [metrics](#metrics) and the decisions [already built](#decisions-already-built) are up to date. The
+rest of sections 2 to 4 is an early guess and will be rewritten. Until then, follow those parts and the
+[decisions so far](#decisions-so-far) at the end.
 
 ## 1. The problem
 
@@ -24,37 +24,46 @@ make the next version better, and we should be able to prove that it did.
 
 ### Metrics
 
-*Proposed, not agreed yet.*
+We push one number up without breaking the limits.
 
-We push one number up, and two limits must never break.
-
-| Metric | Meaning | Target in the demo |
+| Role | Metric | Meaning |
 |---|---|---|
-| **Automation rate** (top line) | Of all comments, the share the agent decides alone | As high as possible |
-| **Wrong removals** (limit) | Of the comments it marks `violating` alone, the share that were fine | At most 5% |
-| **Missed violations** (limit) | Of all truly violating comments, the share it cleared alone as `ok` | At most 5% |
+| **Top line** | Automation rate | Of all comments, the share the agent decides alone. Higher is better. |
+| **Must hold** | Precision of at least 95% | Of the comments the agent marks `violating` alone, the share that really are |
+| **Must hold** | Recall of at least 95% | Of all truly violating comments, the share the agent didn't clear alone as `ok` |
+| **Must hold** | No threat cleared | The number of real threats the agent clears alone as `ok` is zero |
+| **Watch** | Disagreement | How often a person and the agent disagree |
+| **Watch** | Slices, cost and time | Results per slice, and the cost and time per comment |
 
-A change ships only if both limits hold. Among the changes that pass, the higher automation rate wins.
+A change ships only if every limit holds. Among the changes that pass, the higher automation rate wins. Precision isn't
+the top line, because the safest way to raise it is to automate less.
 
-- **Comments sent to a person** lower the automation rate and never count as mistakes. A run that stops early is sent to a
-  person too.
-- **Possible threats always go to a person,** however confident the agent is. On the held-out comments, the number of
-  real threats it clears alone must be zero.
-- **We don't use precision for `ok`.** Most comments are fine, so an agent that clears everything would score well and
-  miss every threat.
-- **We report every slice,** because a better total can hide a worse group.
+- **Sending a comment to a person isn't a miss.** Standard recall would count it as one and push the agent to guess. A run
+  that stops early goes to a person too. Both lower the automation rate.
+- **Only the held-out comments decide.** We also report the score on the tuning comments. If it is much higher, we have
+  overfitted.
+- **We don't set a precision limit for `ok`.** Most comments are fine, so an agent that clears everything would score well
+  and miss every violation. Recall covers that risk.
+
+**When the agent may decide alone.** The model reports its own confidence, and 0.95 doesn't mean it is right 95% of the
+time. So 95% applies to the measured result, not to the model's number. For each model and each label, we take the lowest
+confidence cutoff that meets the limits on the tuning comments. That could be 0.7 or 0.99.
+
+**Why disagreement isn't a limit.** As the agent decides more alone, people see only the hardest comments, so the rate can
+rise while the system improves. It can also fall because tired reviewers approve whatever the agent says. To make it
+useful, people check a random sample of the agent's solo decisions without seeing its answer first, and we compare the
+rate with how often two people disagree with each other.
 
 **What the numbers can prove.** A limit holds only if we can claim it with 95% confidence, not just because the measured
-share is under 5%. That takes at least 59 comments with no mistakes, or 93 with one. It applies to each limit separately:
-to the comments the agent marks `violating` alone, and to the truly violating ones. So about half of the 200 held-out
-comments should be violating. Real traffic has far fewer, so the demo's automation rate doesn't predict a real one, and
-the report must say so. A real product would need tighter limits and more data.
+number is above 95%. That takes at least 59 comments with no mistakes, or 93 with one. For precision, those are the
+comments the agent marks `violating` alone. For recall, they are the truly violating ones. So about half of the 200
+held-out comments should be violating. Real traffic has far fewer, so the demo's automation rate doesn't predict a real
+one, and the report must say so. A real product would need tighter limits and more data.
 
 **Comparing two versions**
 
 1. Change one thing: the model, the prompt, the policy or a tool. Record the version of all of them with every score.
-2. Pick each version's confidence cutoffs on the 100 tuning comments, then score it on the 200 held-out ones. One model's
-   0.8 isn't another's 0.8.
+2. Pick each version's confidence cutoffs on the 100 tuning comments, then score it on the 200 held-out ones.
 3. Compare comment by comment, and list the ones that got better and worse. If only 10 changed, 9 to 1 is probably real,
    but 8 to 2 could be luck.
 4. Run the current version twice first. A gain smaller than its disagreement with itself means nothing.
@@ -136,7 +145,7 @@ Listed in the order we plan to build them. A component is built only once its st
 |---|---|---|---|---|
 | 1 | Agent robustness | a snapshot item | a proposal, or a stop with a specific reason | not designed |
 | 2 | Record and replay | a live run | recordings that reproduce the run offline | not designed |
-| 3 | Agent eval | replayed runs, golden set | automation rate and both limits, overall and per slice | not designed |
+| 3 | Agent eval | replayed runs, golden set | automation rate and limits, overall and per slice | not designed |
 | 4 | Golden set and judge | proposals, human ratings | reason scores, judge-to-human kappa | not designed |
 | 5 | CI gates | eval results, saved baseline | pass or fail on a pull request | not designed |
 | 6 | Human approval | a proposal | a label with a person's name on it | not designed |
@@ -227,7 +236,7 @@ from scratch. Depends on 3.
 
 - Run the unit tests on every push. This depends on nothing else and can go first.
 - Compare with a baseline file in git (D10), and correct the README's claim about `--no-slice-regression`.
-- Gate the replayed agent eval on the two limits and the automation rate.
+- Gate the replayed agent eval on the limits and the automation rate.
 - Keep Promptfoo optional and running on the same recordings.
 
 *Open questions*
@@ -310,7 +319,7 @@ schemas. If someone edits the prompt, the policy or a tool, the key no longer ma
 **D8. Recordings are JSON files in git.** Databases are gitignored, so the existing `agent_steps` table never reaches
 CI. JSON files do, and their changes show up in review.
 
-**D9. The agent eval always reports the automation rate next to the two limits.** The limits alone would look perfect if
+**D9. The agent eval always reports the automation rate next to the limits.** The limits alone would look perfect if
 the agent sent every comment to a person. See [Metrics](#metrics).
 
 **D10. The regression baseline is a file in git.** The gate compares a new result with that file, so it works across
@@ -358,7 +367,7 @@ Before a component is built, its section above turns these rows into exact steps
 - [ ] Unit tests cover each component with `FakeClient` and pass in CI.
 - [ ] A recorded run replays with the network off and gives the same proposal and steps.
 - [ ] Editing the system prompt without recording again makes CI fail.
-- [ ] The agent has an automation rate and both limits on the held-out comments.
+- [ ] The agent has an automation rate and a result for each limit on the held-out comments.
 - [ ] Judge-to-human kappa is reported with its sample size.
 - [ ] A pull request that adds false positives to one slice fails.
 - [ ] The report opens as a local file and shows a proposed run, a stopped run and the eval.
@@ -380,6 +389,7 @@ Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
 3. **Noticing that the world has changed is designed for, but left out of the demo.**
 4. **Add about 300 public comments from Civil Comments** (CC0) to the 18 handwritten items. This answers open question 2.
 5. **Models can run locally through Ollama**, so that recording isn't held back by a daily request limit.
+6. **The [metrics](#metrics) are agreed:** automation rate is the top line, and precision and recall are limits.
 
 ### Open questions
 
@@ -394,4 +404,4 @@ Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
    promise depends on it. LangGraph stays optional.
 5. **What does Promptfoo add?** *Proposal:* a thin config that replays the same recordings, so there is one source of
    truth for scores.
-6. **What are the pass marks for the agent?** *Proposal:* the limits in [Metrics](#metrics).
+6. **What are the pass marks for the agent?** Answered by the limits in [Metrics](#metrics).
