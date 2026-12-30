@@ -1,6 +1,6 @@
 # Content Review Platform Design
 
-**Status:** in discussion, not ready to build from.
+**Status:** in discussion. Each phase is approved and built separately.
 
 This is the design for the whole platform. Each phase gets its own detailed doc, linked from the [components table](#components). [Phase 1](phase-1.md) is written, and later components are only outlined here.
 
@@ -136,12 +136,12 @@ Green exists today. Yellow is planned. The CI box means the agent gate; CI alrea
 
 ### Components
 
-We keep what already works and build on top of it, in four phases with one pull request each. A component is built only once its status is `approved`.
+We keep what already works and build on top of it, in four phases with one pull request each. A component is built only once its phase doc and its row here are `approved`.
 
 | Phase | # | Component | Builds on | What it shows when done | Status |
 |---|---|---|---|---|---|
-| [1](phase-1.md) | 1 | Agent robustness | agent loop, tools, model client | item 3 completes three times in a row | proposed |
-| [1](phase-1.md) | 2 | Record and replay | the saved trace of each run | the same run with no network and no key | proposed |
+| [1](phase-1.md) | 1 | Agent robustness | agent loop, tools, model client | item 3 completes five times in a row | approved |
+| [1](phase-1.md) | 2 | Record and replay | the saved trace of each run | the same run with no network and no key | approved |
 | 2 | 3 | Golden set | frozen snapshots, 18 golden answers | about 300 more comments with checked answers | not designed |
 | 2 | 4 | Agent eval | `eval` and `sweep` | automation rate, precision and recall | not designed |
 | 3 | 5 | Human review | the review commands | unsure comments wait for a person | not designed |
@@ -288,11 +288,11 @@ These come from the first version of the agent (Dec 15, 2026) and still hold.
 
 **D5. Build on a small model, `gpt-oss-20b`.** It is cheap to run, and a weaker model shows tool-calling failures early.
 
-**What the first live runs showed:** items 12 and 15 got the expected label. On item 3, the model kept sending `{"": ""}` to `get_policy`, which takes no arguments, until the step limit. It ended with no label, so failing closed worked and recovering didn't. The planned fix is in the tool's design, not the prompt.
+**What the first live runs showed:** items 12 and 15 got the expected label. On item 3, the model couldn't call `get_policy`, which takes no arguments. One run sent invalid JSON, and the next sent `{"": ""}` until the step limit. It ended with no label, so failing closed worked and recovering didn't. The planned fix is in our code, not the prompt. See [phase 1](phase-1.md).
 
 ### Proposed decisions
 
-These are proposals until this doc is approved.
+D6 to D8 were approved with phase 1. D9 and D10 are proposals until their phases are approved.
 
 **D6. Record the model's responses, not the tool results.** The agent needs a model to decide each step, so CI can't run it without recorded responses. Our tools read only frozen data, so they run for real in a replay, and that tests them too. If we ever add a tool that reads live data, its results have to be recorded as well.
 
@@ -352,7 +352,7 @@ Before a phase is built, its own doc turns these rows into exact steps, function
 
 ## Working notes
 
-Not part of the design. Every open question must be answered before we build.
+Not part of the design. An open question blocks only the component it names, and must be answered before that component is approved.
 
 ### Decisions so far
 
@@ -371,10 +371,10 @@ Made on Dec 23, 2026, unless noted.
 
 ### Open questions
 
-1. **What does the judge score?** *Proposal:* whether the reason is supported by the item and the cited policy rule.
+1. **What does the judge score?** (component 9) *Proposal:* whether the reason is supported by the item and the cited policy rule.
    The golden set already checks the label, so judging the label again adds little.
 2. **Where do the extra golden items come from?** Answered by decision 4 above. *Earlier proposal:* write them by hand, 60 to 80 in total. Real Hacker News comments are more realistic, but this repository is public, and it would publish real people's comments marked "violating".
 3. **Is auto-labeling in scope?** Answered by decision 1 above. *Earlier proposal:* leave it out. With 60 correct `ok` items and no mistakes, the real false positive rate could still be about 5%.
-4. **Is human approval a plain command or a LangGraph port?** *Proposal:* a plain command first, because the main promise depends on it. LangGraph stays optional.
-5. **What does Promptfoo add?** *Proposal:* a thin config that replays the same recordings, so there is one source of truth for scores.
+4. **Is human approval a plain command or a LangGraph port?** (component 5) *Proposal:* a plain command first, because the main promise depends on it. LangGraph stays optional.
+5. **What does Promptfoo add?** (component 7) *Proposal:* a thin config that replays the same recordings, so there is one source of truth for scores.
 6. **What are the pass marks for the agent?** Answered by the limits in [Metrics](#metrics).
