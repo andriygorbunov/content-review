@@ -47,9 +47,14 @@ class Trace:
         self.steps = []
 
     def model(self, step, resp):
+        # The call ids are kept because they appear in the next request, so a
+        # replay has to give the model the same ones. `args` is the object the
+        # model sent, not a copy: run_tool() must not change it.
         self.steps.append({
             "step": step, "kind": "model", "text": resp.text,
-            "tool_calls": [{"name": c.name, "args": c.args} for c in resp.tool_calls],
+            "error": resp.error, "seconds": resp.seconds,
+            "tool_calls": [{"id": c.id, "name": c.name, "args": c.args}
+                           for c in resp.tool_calls],
             "usage": resp.usage})
 
     def tool(self, step, call, result):
@@ -61,10 +66,11 @@ class Trace:
         now = datetime.now(timezone.utc).isoformat()
         cur = conn.execute(
             """INSERT INTO agent_runs (snapshot_id, item_id, model, status,
-                                       proposal_json, steps, created_at)
-               VALUES (?,?,?,?,?,?,?)""",
+                                       proposal_json, steps, reason, created_at)
+               VALUES (?,?,?,?,?,?,?,?)""",
             (snapshot_id, str(item_id), model_name, outcome["status"],
-             json.dumps(outcome.get("proposal")), outcome["steps"], now))
+             json.dumps(outcome.get("proposal")), outcome["steps"],
+             outcome.get("reason"), now))
         run_id = cur.lastrowid
         for s in self.steps:
             conn.execute(
@@ -76,7 +82,10 @@ class Trace:
 
     def print(self):
         for s in self.steps:
-            if s["kind"] == "model":
+            if s["kind"] == "model" and s.get("error"):
+                said = s["error"].removeprefix("error: ").replace("\n", " ")
+                print(f"  [{s['step']}] model  ERR {said[:90]}")
+            elif s["kind"] == "model":
                 said = (s["text"] or "").strip().replace("\n", " ")
                 calls = ", ".join(c["name"] for c in s["tool_calls"]) or "-"
                 print(f"  [{s['step']}] model  calls: {calls}"

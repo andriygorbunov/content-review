@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   snapshot_id    INTEGER,
   item_id        TEXT,
   model          TEXT,
-  status         TEXT,                       -- proposed | stopped
+  status         TEXT,                       -- proposed | stopped | failed
   proposal_json  TEXT,
   steps          INTEGER,
   created_at     TEXT
@@ -127,6 +127,12 @@ def _migrate(conn):
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(labels)")}
     if "snapshot_id" not in cols:
         conn.execute("ALTER TABLE labels ADD COLUMN snapshot_id INTEGER")
+
+    # `reason` says why a run ended without a proposal: "stuck", "step limit",
+    # or the model's error for a `failed` run. NULL for a proposal.
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(agent_runs)")}
+    if "reason" not in cols:
+        conn.execute("ALTER TABLE agent_runs ADD COLUMN reason TEXT")
 
 
 def labeler_version(labeler, policy_path="policy.md"):

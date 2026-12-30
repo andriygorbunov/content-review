@@ -87,6 +87,9 @@ def submit_label(ctx, label, reason, policy_rule, confidence):
         confidence = float(confidence)
     except (TypeError, ValueError):
         raise ValueError(f"confidence must be a number, got {confidence!r}")
+    except OverflowError:                       # an integer like 10**400
+        raise ValueError("confidence must be between 0 and 1, got a number "
+                         "too large to read")
     if not 0.0 <= confidence <= 1.0:
         raise ValueError(f"confidence must be between 0 and 1, got {confidence}")
     return {"label": label, "reason": reason.strip(),
