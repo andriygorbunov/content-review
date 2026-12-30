@@ -4,7 +4,7 @@
 
 This is the design for the whole platform, including each component.
 
-Only section 1, the [metrics](#metrics) and the decisions [already built](#decisions-already-built) are up to date. The rest of sections 2 to 4 is an early guess and will be rewritten. Until then, follow those parts and the [decisions so far](#decisions-so-far) at the end.
+The problem, the [metrics](#metrics) and the [build order](#components) are agreed. Each component still has to be designed and approved before it is built.
 
 ## 1. The problem
 
@@ -82,17 +82,19 @@ Threats are rare, so zero mistakes can prove little: with 10 threats and none mi
 
 1. The agent finishes, or stops early with a clear reason. It never guesses a label.
 2. An agent run can be recorded once and replayed exactly, with no network and no API key.
-3. The agent is scored on the golden set with the same metrics as the other labelers.
-4. An LLM judge scores the agent's reasons, and we measure how well it agrees with a human.
-5. A pull request fails when unit tests break or the agent's score drops.
-6. A reader can see one good run, one stopped run and the eval results without installing anything.
+3. The agent decides clear cases alone and sends the rest to a person.
+4. The agent is scored with the [metrics](#metrics) on comments it wasn't tuned on.
+5. A reviewer's disagreement leads to a change, and we can show whether that change helped.
+6. A pull request fails when unit tests break or the agent's score drops.
+7. A reader can see good runs, stopped runs and the results without installing anything.
+
+After the demo: an LLM judge for the agent's reasons, and the P2 metrics.
 
 **Non-goals**
 
 - Multiple agents, retrieval or model routing.
 - A web app or a hosted service.
-- Labeling without a human. See open question 3.
-- High volume. The golden set is tens of items, and SQLite is enough.
+- High volume. The golden set is a few hundred items, and SQLite is enough.
 
 ### How the parts fit
 
@@ -106,11 +108,12 @@ flowchart LR
   MODEL <--> CASS[(recordings<br/>JSON in git)]
   TOOLS <-->|live tools only| CASS
   LOOP --> OUT[proposal or stop]
-  OUT --> EVAL[agent eval]
-  OUT --> HUMAN[human approval] --> LABELS[(labels)]
+  OUT --> GATE{sure enough?}
+  GATE -->|yes| LABELS[(labels)]
+  GATE -->|no, or stopped| HUMAN[human review] --> LABELS
+  HUMAN -->|disagreements| CHANGE[one change] --> LOOP
+  GATE --> EVAL[agent eval]
   GOLD[golden set] --> EVAL
-  OUT --> JUDGE[LLM judge]
-  JUDGE --> EVAL
   EVAL --> CI[CI gate]
   EVAL --> REPORT[static HTML report]
   CASS --> REPORT
@@ -118,33 +121,35 @@ flowchart LR
   classDef exists fill:#d9ead3,stroke:#38761d,color:#1b3d12
   classDef planned fill:#fff2cc,stroke:#b45f06,color:#5c3003,stroke-dasharray:5 4
   class SNAP,LOOP,MODEL,TOOLS,OUT,LABELS,GOLD exists
-  class CASS,EVAL,HUMAN,JUDGE,CI,REPORT planned
+  class CASS,GATE,EVAL,HUMAN,CHANGE,CI,REPORT planned
 ```
 
-Green exists today. Yellow is planned. The CI box means the agent gate; CI already gates `keyword-v2`.
+Green exists today. Yellow is planned. The CI box means the agent gate; CI already gates `keyword-v2`. Human review extends the review commands that exist today.
 
 ### Rules that every component keeps
 
 1. **Evals read frozen data only.** Tools read the snapshot. A tool that must read live data is recorded.
 2. **Fail closed.** A bad answer, a tool error or a step limit never becomes a `violating` label.
-3. **The agent proposes and a human decides.** Agent code never writes to `labels`.
+3. **The agent decides alone only above its measured cutoffs.** Everything else goes to a person, and every label says who made it.
 4. **`run_tool()` is the only way to call a tool, and `ModelClient.chat()` is the only way to call a model.**
 5. **A stopped run is not an `ok`.** It is counted and shown separately.
 6. **The core needs only the Python standard library.** Anything else is optional and never needed to replay.
 
 ### Components
 
-Listed in the order we plan to build them. A component is built only once its status is `approved`.
+We keep what already works and build on top of it, in four phases with one pull request each. A component is built only once its status is `approved`.
 
-| # | Component | Takes | Gives | Status |
-|---|---|---|---|---|
-| 1 | Agent robustness | a snapshot item | a proposal, or a stop with a specific reason | not designed |
-| 2 | Record and replay | a live run | recordings that reproduce the run offline | not designed |
-| 3 | Agent eval | replayed runs, golden set | automation rate and limits, overall and per slice | not designed |
-| 4 | Golden set and judge | proposals, human ratings | reason scores, judge-to-human kappa | not designed |
-| 5 | CI gates | eval results, saved baseline | pass or fail on a pull request | not designed |
-| 6 | Human approval | a proposal | a label with a person's name on it | not designed |
-| 7 | Report and demo | recordings, eval results | a static page and a GIF of it | not designed |
+| Phase | # | Component | Builds on | What it shows when done | Status |
+|---|---|---|---|---|---|
+| 1 | 1 | Agent robustness | agent loop, tools, model client | item 3 completes three times in a row | not designed |
+| 1 | 2 | Record and replay | the saved trace of each run | the same run with no network and no key | not designed |
+| 2 | 3 | Golden set | frozen snapshots, 18 golden answers | about 300 more comments with checked answers | not designed |
+| 2 | 4 | Agent eval | `eval` and `sweep` | automation rate, precision and recall | not designed |
+| 3 | 5 | Human review | the review commands | unsure comments wait for a person | not designed |
+| 3 | 6 | Improve and compare | `compare` and `agreement` | before and after one change, and after a model switch | not designed |
+| 4 | 7 | CI gates | the evals workflow | a pull request that lowers the score fails | not designed |
+| 4 | 8 | Report and demo | recordings, eval results | a static page and a GIF of it | not designed |
+| After the demo | 9 | LLM judge | `agreement` | how well the judge agrees with a person | not designed |
 
 #### 1. Agent robustness
 
@@ -158,6 +163,8 @@ list `GROQ_API_KEY`, which the agent needs by default.
 - When arguments are wrong, `run_tool()` lists the ones the tool accepts, read from `TOOLS`.
 - The same failing call twice in a row stops the run with its own reason, separate from the step limit.
 - A test checks that the invalid JSON error tells the model how to fix it. Today's test only checks that the call fails.
+- The model runs locally through Ollama, with a context size that we set ourselves.
+- CI runs the unit tests on every push.
 
 *Open questions*
 
@@ -187,13 +194,31 @@ gitignored. Depends on 1.
 - Which author fields are needed, and can the username be left out of the file?
 - The seed's authors are made up. Which snapshot does `lookup_author` run on?
 
-#### 3. Agent eval
+#### 3. Golden set
 
-We don't know how good the agent is. The evals score labelers that map text to a label. The agent works on an item in a
-thread, and it can stop with no label, which the current metrics can't express. Depends on 2.
+The golden set has 18 items, so one item moves the score by several points and kappa means little. It also doesn't say which policy rule a violating item breaks, so threats can't be counted.
 
 *Ideas so far*
 
+- Add about 300 comments from Civil Comments: 100 for tuning and 200 held out. About half of the held-out ones are violating. The 18 handwritten items stay as a separate set of tricky cases.
+- Record the rule that each violating item breaks.
+- For threats, start from comments that at least half the raters called a threat, then check them by hand.
+- Widen rule 1 in `policy.md` to cover wishing harm and urging self-harm, to match the [metrics](#metrics).
+
+*Open questions*
+
+- How do the Civil Comments labels map to our policy, and which comments does a person have to check?
+- Civil Comments doesn't cover spam or doxxing. Do we test those only with handwritten items?
+- Which comments are too offensive to publish in this repository?
+
+#### 4. Agent eval
+
+We don't know how good the agent is. The evals score labelers that map text to a label. The agent works on an item in a
+thread, and it can stop with no label, which the current metrics can't express. Depends on 2 and 3.
+
+*Ideas so far*
+
+- Pick a confidence cutoff for each label on the tuning comments, extending `sweep`. Below it, the comment goes to a person.
 - Replay the agent over every golden item and reuse the metrics in `evals.py`.
 - Report the [metrics](#metrics), overall and per slice (D9).
 - Compare with `keyword-v2` on the same snapshot.
@@ -204,39 +229,45 @@ thread, and it can stop with no label, which the current metrics can't express. 
 - How do agent results fit in `eval_runs`, so that `history` and `compare` keep working?
 - `labeler_version` doesn't know about the agent's prompt and tools. What identifies an agent version?
 
-#### 4. Golden set and judge
+#### 5. Human review
 
-The golden set has 18 items, so one item moves the score by several points and kappa means little. Nothing checks the
-agent's reasons either: a right label with a wrong reason looks like a success. `LLMLabeler._call()` is still a stub, so
-there is no single-prompt model to compare the agent with. Depends on 3.
+The agent's proposal is saved in `agent_runs` and stops there. Nothing decides whether it is sure enough to stand alone, and no person sees the unsure ones. Depends on 4.
 
 *Ideas so far*
 
-- Grow the golden set, with enough items in each slice to report.
-- Record which policy rule each violating item breaks. Today `golden.jsonl` has only the label, so threats can't be
-  counted.
-- For threats in Civil Comments, start from comments that at least half the raters called a threat, then check them by
-  hand.
-- Widen rule 1 in `policy.md` to cover wishing harm and urging self-harm, to match the [metrics](#metrics).
-- The judge scores whether the reason is supported. `agreement.py` already measures kappa between raters.
-- The judge uses a different model from the agent.
-- `LLMLabeler` calls the shared `ModelClient`.
+- A comment above the cutoff gets a label from the agent. The rest, including stopped runs, go into a review opened with today's commands.
+- The label says whether a person or the agent made it, and links back to the agent run.
+- When a person disagrees, they give a reason. The comment is then a candidate for the golden set.
+- People also check a random sample of the agent's solo decisions, without seeing its answer first.
+- The current commands accept bad input: `review-label` takes an unknown review or item, and `review-complete` reports success for a review that doesn't exist. Fix that first.
 
-*Open questions* (see also open question 1 at the end)
+*Open questions* (see also open question 4 at the end)
 
-- How many reasons will a human rate, and is that done before seeing the judge's score?
-- What kappa is good enough to trust the judge?
-- How are items split, so that prompts aren't tuned on the items that score them?
+- Can a label be changed once it is final?
+- How big is the random sample?
 
-#### 5. CI gates
+#### 6. Improve and compare
 
-CI protects only the keyword labeler. It doesn't run the unit tests, so a broken agent still shows green. The slice gate
-isn't used, and it can't work in CI yet: it looks for an earlier run of the same labeler in a database that CI creates
-from scratch. Depends on 3.
+`compare` shows totals and slices for two eval runs, but we don't save per-comment results, so it can't say which comments changed. Nothing turns a reviewer's disagreement into the next version. Depends on 4 and 5.
 
 *Ideas so far*
 
-- Run the unit tests on every push. This depends on nothing else and can go first.
+- Group the disagreements by reason, and decide for each whether the agent, the reviewer or the policy was wrong.
+- A person changes one thing, and the new version is recorded and scored.
+- `compare` lists the comments that got better and worse.
+- The demo shows one such change, then one model switch: `gpt-oss:20b` to `qwen3.5:9b`, both running locally.
+
+*Open questions*
+
+- Where do per-comment results go, so that old eval runs still compare?
+- Which change do we make in the demo?
+
+#### 7. CI gates
+
+CI protects only the keyword labeler. The slice gate isn't used, and it can't work in CI yet: it looks for an earlier run of the same labeler in a database that CI creates from scratch. Depends on 4.
+
+*Ideas so far*
+
 - Compare with a baseline file in git (D10), and correct the README's claim about `--no-slice-regression`.
 - Gate the replayed agent eval on the limits and the automation rate.
 - Keep Promptfoo optional and running on the same recordings.
@@ -247,34 +278,15 @@ from scratch. Depends on 3.
 - `keyword-v2` is worse than `keyword` on the ambiguous slice. Which one is the baseline?
 - Do the replays need their own CI job?
 
-#### 6. Human approval
-
-The agent's proposal is saved in `agent_runs` and stops there. There is no command to approve or reject one, so agent work
-never becomes a label. Depends on 1.
-
-*Ideas so far*
-
-- List pending proposals, then approve or reject each one with a person's name.
-- The label belongs to the person and links back to the agent run.
-- A rejection keeps the human's own label, which is a candidate for the golden set.
-- The current review commands accept bad input: `review-label` takes an unknown review or item, and `review-complete`
-  reports success for a review that doesn't exist. Approval shouldn't be built on that without fixing it.
-
-*Open questions* (see also open question 4 at the end)
-
-- Is approval part of an open review, or a separate queue?
-- Where do stopped runs go, so that a human still sees those items?
-- Can an approved label be changed?
-
-#### 7. Report and demo
+#### 8. Report and demo
 
 It takes a terminal and several commands to see what the project does. The README is long, and demo 3 can't run because it
-depends on a stub. Depends on 2 and 3.
+depends on a stub. Depends on 4 and 6.
 
 *Ideas so far*
 
 - A `report` command writes one static HTML page from recordings and eval results. It needs no key and no server.
-- It shows a proposed run, a stopped run and the eval results.
+- It shows a good run, a stopped run, the eval results, and a before and after comparison.
 - The README opens with a short GIF of that page and gets much shorter.
 - Built last, when the recordings are stable.
 
@@ -283,6 +295,20 @@ depends on a stub. Depends on 2 and 3.
 - Which two runs tell the story best?
 - Is the page committed, or published with GitHub Pages?
 - What happens to the four demo scripts?
+
+#### 9. LLM judge
+
+Nothing checks the agent's reasons: a right label with a wrong reason looks like a success. Built after the demo. Depends on 4.
+
+*Ideas so far*
+
+- The judge scores whether the reason is supported. `agreement.py` already measures kappa between raters.
+- The judge uses a different model from the agent, through the shared `ModelClient`.
+
+*Open questions* (see also open question 1 at the end)
+
+- How many reasons will a human rate, and is that done before seeing the judge's score?
+- What kappa is good enough to trust the judge?
 
 ### Decisions already built
 
@@ -328,26 +354,28 @@ These are proposals until this doc is approved.
 
 ## 4. Detailed implementation
 
-Build in the order of the [components table](#components), one pull request per component. Expected files:
+Build in the four phases of the [components table](#components), one pull request per phase, with separate commits for each component. Expected files:
 
-| File                                | Change                                                                                    | Component |
-| ----------------------------------- | ----------------------------------------------------------------------------------------- | --------- |
-| `src/tools.py`                      | Optional `section` argument on `get_policy`; later, `lookup_author`                       | 1, 2      |
-| `src/agent.py`                      | Clearer argument errors, stop on a repeated failing call; later, the tool recording point | 1, 2      |
-| `.env.example`                      | Add `GROQ_API_KEY` and the `CR_AGENT_*` settings                                          | 1         |
-| `src/replay.py`                     | New. Recording and replaying for models and live tools                                    | 2         |
-| `data/recordings/`                  | New. Recorded runs                                                                        | 2         |
-| `src/agent_eval.py`                 | New. Runs the agent over the golden set and scores it                                     | 3         |
-| `src/evals.py`                      | Baseline comparison; accept runs with no proposal                                         | 3, 5      |
-| `seed_demo.py`, `data/golden.jsonl` | More items. The seed script writes the golden file                                        | 4         |
-| `src/judge.py`                      | New. Scores the agent's reasons                                                           | 4         |
-| `src/labelers.py`                   | `LLMLabeler` uses `ModelClient`                                                           | 4         |
-| `data/baselines/`                   | New. Saved scores that the gate compares with                                             | 5         |
-| `.github/workflows/evals.yml`       | Run unit tests, the slice gate and the agent gate                                         | 5         |
-| `src/cli.py`                        | One new command per feature                                                               | 2 to 7    |
-| `src/db.py`                         | Link an approved label to its agent run                                                   | 6         |
-| `src/report.py`                     | New. Writes the static HTML report                                                        | 7         |
-| `README.md`, `demo/`                | Shorter README with the GIF; updated scripts                                              | 7         |
+| File | Change | Component |
+|---|---|---|
+| `src/tools.py` | Optional `section` argument on `get_policy`; later, `lookup_author` | 1, 2 |
+| `src/agent.py` | Clearer argument errors, stop on a repeated failing call; later, the tool recording point | 1, 2 |
+| `src/models.py` | Settings for local models; save the time of each call | 1, 2 |
+| `.env.example` | Add `GROQ_API_KEY` and the `CR_AGENT_*` settings | 1 |
+| `.github/workflows/evals.yml` | Run the unit tests; later, the slice gate and the agent gate | 1, 7 |
+| `src/replay.py` | New. Recording and replaying for models and live tools | 2 |
+| `data/recordings/` | New. Recorded runs | 2 |
+| `seed_demo.py`, `data/` | More items, with the rule each one breaks and its set. The seed script writes the golden file | 3 |
+| `policy.md` | Widen rule 1 | 3 |
+| `src/agent_eval.py` | New. Runs the agent over the golden set, picks cutoffs and scores it | 4 |
+| `src/evals.py` | Accept comments sent to a person; save per-comment results; baseline comparison | 4, 6, 7 |
+| `src/db.py` | Link a label to its agent run | 5 |
+| `src/hillclimb.py` | List the comments that changed between two versions | 6 |
+| `data/baselines/` | New. Saved scores that the gate compares with | 7 |
+| `src/report.py` | New. Writes the static HTML report | 8 |
+| `README.md`, `demo/` | Shorter README with the GIF; updated scripts | 8 |
+| `src/cli.py` | New commands, and fixes to the review commands | 2 to 8 |
+| `src/judge.py`, `src/labelers.py` | New judge; `LLMLabeler` uses `ModelClient` | 9 |
 
 Before a component is built, its section above turns these rows into exact steps, function signatures and tests.
 
@@ -357,9 +385,10 @@ Before a component is built, its section above turns these rows into exact steps
 - [ ] A recorded run replays with the network off and gives the same proposal and steps.
 - [ ] Editing the system prompt without recording again makes CI fail.
 - [ ] The agent has an automation rate and a result for each limit on the held-out comments.
-- [ ] Judge-to-human kappa is reported with its sample size.
+- [ ] A comment the agent is unsure about reaches a person, and the final label says who made it.
+- [ ] One change and one model switch are compared, comment by comment.
 - [ ] A pull request that adds false positives to one slice fails.
-- [ ] The report opens as a local file and shows a proposed run, a stopped run and the eval.
+- [ ] The report opens as a local file and shows a good run, a stopped run, the eval and a comparison.
 
 ---
 
@@ -369,7 +398,7 @@ Not part of the design. Every open question must be answered before we build.
 
 ### Decisions so far
 
-Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
+Made on Dec 23, 2026, unless noted.
 
 1. **The agent may decide some cases alone, for both `violating` and `ok`.** Unsure cases go to a person. This replaces
    the "labeling without a human" non-goal and rule 3, and answers open question 3.
@@ -379,6 +408,7 @@ Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
 4. **Add about 300 public comments from Civil Comments** (CC0) to the 18 handwritten items. This answers open question 2.
 5. **Models can run locally through Ollama**, so that recording isn't held back by a daily request limit.
 6. **The [metrics](#metrics) are agreed:** automation rate is the top line, and precision and recall are limits.
+7. **Build on what exists, in four phases with one pull request each** (Dec 30). The LLM judge comes after the demo.
 
 ### Open questions
 
