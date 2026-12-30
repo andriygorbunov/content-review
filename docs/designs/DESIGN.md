@@ -33,7 +33,11 @@ We push one number up without breaking the limits.
 | **Must hold** | Recall of at least 95% | Of all truly violating comments, the share the agent didn't clear alone as `ok` |
 | **Must hold** | No threat cleared | The number of real threats the agent clears alone as `ok` is zero |
 | **Watch** | Disagreement | How often a person and the agent disagree |
-| **Watch** | Slices, cost and time | Results per slice, and the cost and time per comment |
+| **Watch** | Slices | The results above for each slice |
+| **Watch (P2)** | Cost | Average model cost per comment |
+| **Watch (P2)** | Latency | Time from start to decision per comment: the median, and the slowest 5% |
+
+P2 means designed now and built later. The demo doesn't depend on it.
 
 A change ships only if every limit holds. Among the changes that pass, the higher automation rate wins. Precision isn't
 the top line, because the safest way to raise it is to automate less.
@@ -68,6 +72,17 @@ confidence cutoff that meets the limits on the tuning comments. That could be 0.
 rise while the system improves. It can also fall because tired reviewers approve whatever the agent says. To make it
 useful, people check a random sample of the agent's solo decisions without seeing its answer first, and we compare the
 rate with how often two people disagree with each other.
+
+**Cost and latency (P2).** They matter when we switch models: a model that automates a little more may not be worth it if
+it costs or takes much more.
+
+- **Count every run,** including the ones that stop early or repeat a call. Those cost money too.
+- **Cost is tokens times a listed price.** A local model has no bill, so we use a hosted price for the same model, and
+  note the price and its date. If nobody hosts the model, we compare tokens only.
+- **Latency is compared only on the same machine and setup.** A time measured on a laptop says nothing about a hosted
+  service.
+- **Tokens and times are saved in the first recordings,** even though the metrics come later. A replay can't measure how
+  long the model took, so without this we would have to record everything again.
 
 **What the numbers can prove.** A limit holds only if we can claim it with 95% confidence, not just because the measured
 number is above 95%. That takes at least 59 comments with no mistakes, or 93 with one. For precision, those are the
@@ -196,6 +211,8 @@ gitignored. Depends on 1.
 - Follow D6, D7 and D8 below.
 - Recording and replaying wrap a `ModelClient`, so the agent loop doesn't change for model calls.
 - `lookup_author` is the first live tool, and the only one whose results are recorded.
+- Each recording keeps the token counts and the time each model call took, for the P2 cost and latency
+  [metrics](#metrics). The trace already saves tokens, but not time.
 
 *Open questions*
 
