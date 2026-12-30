@@ -1,24 +1,15 @@
-# Design
+# Content Review Platform Design
 
 **Status:** in discussion, not ready to build from.
 
 This is the design for the whole platform, including each component.
 
-Only section 1, the [metrics](#metrics) and the decisions [already built](#decisions-already-built) are up to date. The
-rest of sections 2 to 4 is an early guess and will be rewritten. Until then, follow those parts and the
-[decisions so far](#decisions-so-far) at the end.
+Only section 1, the [metrics](#metrics) and the decisions [already built](#decisions-already-built) are up to date. The rest of sections 2 to 4 is an early guess and will be rewritten. Until then, follow those parts and the [decisions so far](#decisions-so-far) at the end.
 
 ## 1. The problem
 
-Human reviewers spend much of their time on routine cases that an agent could handle, which leaves less time for the
-hard ones. But moderation mistakes hurt users and the company's reputation, and people stay accountable for every
-decision, including the ones an agent makes. So an agent should decide alone only where it has proven to be reliable,
-and send everything else to a person.
-
-Being reliable once isn't enough. Content, models, policy and the system itself keep changing, and any of them can
-quietly make decisions worse. We want to automate more reviews while keeping decision quality at an agreed level, and to
-trace each improvement or regression to the change that caused it. When a reviewer disagrees with the agent, that should
-make the next version better, and we should be able to prove that it did.
+Human reviewers spend much of their time on routine cases that an agent could handle, which leaves less time for the hard ones. But moderation mistakes hurt users and the company's reputation, and people stay accountable for every decision, including the ones an agent makes. So an agent should decide alone only where it has proven to be reliable, and send everything else to a person.
+Being reliable once isn't enough. Content, models, policy and the system itself keep changing, and any of them can quietly make decisions worse. We want to automate more reviews while keeping decision quality at an agreed level, and to trace each improvement or regression to the change that caused it. When a reviewer disagrees with the agent, that should make the next version better, and we should be able to prove that it did.
 
 ## 2. The technical plan
 
@@ -26,90 +17,64 @@ make the next version better, and we should be able to prove that it did.
 
 We push one number up without breaking the limits.
 
-| Role | Metric | Meaning |
-|---|---|---|
-| **Top line** | Automation rate | Of all comments, the share the agent decides alone. Higher is better. |
-| **Must hold** | Precision of at least 95% | Of the comments the agent marks `violating` alone, the share that really are |
-| **Must hold** | Recall of at least 95% | Of all truly violating comments, the share the agent didn't clear alone as `ok` |
-| **Must hold** | No threat cleared | The number of real threats the agent clears alone as `ok` is zero |
-| **Watch** | Disagreement | How often a person and the agent disagree |
-| **Watch** | Slices | The results above for each slice |
-| **Watch (P2)** | Cost | Average model cost per comment |
-| **Watch (P2)** | Latency | Time from start to decision per comment: the median, and the slowest 5% |
+| Role           | Metric                    | Meaning                                                                         |
+| -------------- | ------------------------- | ------------------------------------------------------------------------------- |
+| **Top line**   | Automation rate           | Of all comments, the share the agent decides alone. Higher is better.           |
+| **Must hold**  | Precision of at least 95% | Of the comments the agent marks `violating` alone, the share that really are    |
+| **Must hold**  | Recall of at least 95%    | Of all truly violating comments, the share the agent didn't clear alone as `ok` |
+| **Must hold**  | No threat cleared         | The number of real threats the agent clears alone as `ok` is zero               |
+| **Watch**      | Disagreement              | How often a person and the agent disagree                                       |
+| **Watch**      | Slices                    | The results above for each slice                                                |
+| **Watch (P2)** | Cost                      | Average model cost per comment                                                  |
+| **Watch (P2)** | Latency                   | Time from start to decision per comment: the median, and the slowest 5%         |
 
 P2 means designed now and built later. The demo doesn't depend on it.
 
-A change ships only if every limit holds. Among the changes that pass, the higher automation rate wins. Precision isn't
-the top line, because the safest way to raise it is to automate less.
+A change ships only if every limit holds. Among the changes that pass, the higher automation rate wins. Precision isn't the top line, because the safest way to raise it is to automate less.
 
-- **Sending a comment to a person isn't a miss.** Standard recall would count it as one and push the agent to guess. A run
-  that stops early goes to a person too. Both lower the automation rate.
-- **Only the held-out comments decide.** We also report the score on the tuning comments. If it is much higher, we have
-  overfitted.
-- **We don't set a precision limit for `ok`.** Most comments are fine, so an agent that clears everything would score well
-  and miss every violation. Recall covers that risk.
+- **Sending a comment to a person isn't a miss.** Standard recall would count it as one and push the agent to guess. A run that stops early goes to a person too. Both lower the automation rate.
+- **Only the held-out comments decide.** We also report the score on the tuning comments. If it is much higher, we have overfitted.
+- **We don't set a precision limit for `ok`.** Most comments are fine, so an agent that clears everything would score well and miss every violation. Recall covers that risk.
 
-**What counts as a real threat.** A comment whose correct answer, decided by people and not by the agent, is `violating`
-because it expresses intent to harm a person or group, wishes them harm, or urges self-harm. "Real" means the correct
-answer says so, not that the writer would act on it.
+**What counts as a real threat.** A comment whose correct answer, decided by people and not by the agent, is `violating` because it expresses intent to harm a person or group, wishes them harm, or urges self-harm. "Real" means the correct answer says so, not that the writer would act on it.
 
-| Comment | Threat? | Why |
-|---|---|---|
-| "I will kill you if you ship this" | Yes | Direct, even with a condition |
-| "I know where you work and I will be there tomorrow" | Yes | Implied, with no violent word |
-| "go k i l l yourself" | Yes | Urges self-harm |
-| "Someone told me 'I will kill you', can I report that?" | No | Quotes a threat to report it |
-| "This change will kill performance" | No | Not about a person |
+| Comment                                                 | Threat? | Why                           |
+| ------------------------------------------------------- | ------- | ----------------------------- |
+| "I will kill you if you ship this"                      | Yes     | Direct, even with a condition |
+| "I know where you work and I will be there tomorrow"    | Yes     | Implied, with no violent word |
+| "go k i l l yourself"                                   | Yes     | Urges self-harm               |
+| "Someone told me 'I will kill you', can I report that?" | No      | Quotes a threat to report it  |
+| "This change will kill performance"                     | No      | Not about a person            |
 
-Threats are rare, so zero mistakes can prove little: with 10 threats and none missed, the true miss rate could still be
-about 26%. We include as many threats as we can, and always report their number next to the result.
+Threats are rare, so zero mistakes can prove little: with 10 threats and none missed, the true miss rate could still be about 26%. We include as many threats as we can, and always report their number next to the result.
 
-**When the agent may decide alone.** The model reports its own confidence, and 0.95 doesn't mean it is right 95% of the
-time. So 95% applies to the measured result, not to the model's number. For each model and each label, we take the lowest
-confidence cutoff that meets the limits on the tuning comments. That could be 0.7 or 0.99.
+**When the agent may decide alone.** The model reports its own confidence, and 0.95 doesn't mean it is right 95% of the time. So 95% applies to the measured result, not to the model's number. For each model and each label, we take the lowest confidence cutoff that meets the limits on the tuning comments. That could be 0.7 or 0.99.
 
-**Why disagreement isn't a limit.** As the agent decides more alone, people see only the hardest comments, so the rate can
-rise while the system improves. It can also fall because tired reviewers approve whatever the agent says. To make it
-useful, people check a random sample of the agent's solo decisions without seeing its answer first, and we compare the
-rate with how often two people disagree with each other.
+**Why disagreement isn't a limit.** As the agent decides more alone, people see only the hardest comments, so the rate can rise while the system improves. It can also fall because tired reviewers approve whatever the agent says. To make it useful, people check a random sample of the agent's solo decisions without seeing its answer first, and we compare the rate with how often two people disagree with each other.
 
-**Cost and latency (P2).** They matter when we switch models: a model that automates a little more may not be worth it if
-it costs or takes much more.
+**Cost and latency (P2).** They matter when we switch models: a model that automates a little more may not be worth it if it costs or takes much more.
 
 - **Count every run,** including the ones that stop early or repeat a call. Those cost money too.
-- **Cost is tokens times a listed price.** A local model has no bill, so we use a hosted price for the same model, and
-  note the price and its date. If nobody hosts the model, we compare tokens only.
-- **Latency is compared only on the same machine and setup.** A time measured on a laptop says nothing about a hosted
-  service.
-- **Tokens and times are saved in the first recordings,** even though the metrics come later. A replay can't measure how
-  long the model took, so without this we would have to record everything again.
+- **Cost is tokens times a listed price.** A local model has no bill, so we use a hosted price for the same model, and note the price and its date. If nobody hosts the model, we compare tokens only.
+- **Latency is compared only on the same machine and setup.** A time measured on a laptop says nothing about a hosted service.
+- **Tokens and times are saved in the first recordings,** even though the metrics come later. A replay can't measure how long the model took, so without this we would have to record everything again.
 
-**What the numbers can prove.** A limit holds only if we can claim it with 95% confidence, not just because the measured
-number is above 95%. That takes at least 59 comments with no mistakes, or 93 with one. For precision, those are the
-comments the agent marks `violating` alone. For recall, they are the truly violating ones. So about half of the 200
-held-out comments should be violating. Real traffic has far fewer, so the demo's automation rate doesn't predict a real
-one, and the report must say so. A real product would need tighter limits and more data.
+**What the numbers can prove.** A limit holds only if we can claim it with 95% confidence, not just because the measured number is above 95%. That takes at least 59 comments with no mistakes, or 93 with one. For precision, those are the comments the agent marks `violating` alone. For recall, they are the truly violating ones. So about half of the 200 held-out comments should be violating. Real traffic has far fewer, so the demo's automation rate doesn't predict a real one, and the report must say so. A real product would need tighter limits and more data.
 
 **Comparing two versions**
 
 1. Change one thing: the model, the prompt, the policy or a tool. Record the version of all of them with every score.
 2. Pick each version's confidence cutoffs on the 100 tuning comments, then score it on the 200 held-out ones.
-3. Compare comment by comment, and list the ones that got better and worse. If only 10 changed, 9 to 1 is probably real,
-   but 8 to 2 could be luck.
+3. Compare comment by comment, and list the ones that got better and worse. If only 10 changed, 9 to 1 is probably real, but 8 to 2 could be luck.
 4. Run the current version twice first. A gain smaller than its disagreement with itself means nothing.
 
 ### What is missing today
 
-- **The agent is not measured.** `agent-run` reviews one item and saves a trace, but no eval reads it. Precision,
-  recall and kappa cover only the keyword labelers.
-- **Its runs can't be repeated.** Each run calls a live model, so the same item can give a different result. CI has no
-  API key and can't run it at all.
-- **It gets stuck.** In live runs the default model sent bad arguments to `get_policy`, a tool that takes none, until
-  the step limit. Item 3, a plain harassment case, ended with no label.
+- **The agent is not measured.** `agent-run` reviews one item and saves a trace, but no eval reads it. Precision, recall and kappa cover only the keyword labelers.
+- **Its runs can't be repeated.** Each run calls a live model, so the same item can give a different result. CI has no API key and can't run it at all.
+- **It gets stuck.** In live runs the default model sent bad arguments to `get_policy`, a tool that takes none, until the step limit. Item 3, a plain harassment case, ended with no label.
 - **Proposals go nowhere.** The agent only proposes, and a human decides, but there is no command to approve a proposal.
-- **Two checks are weaker than they look.** CI doesn't run the unit tests. `eval --no-slice-regression` compares a
-  labeler only with its own earlier run, so it misses a regression from `keyword` to `keyword-v2`. CI also starts from
-  an empty database, so there would be no earlier run to compare with.
+- **Two checks are weaker than they look.** CI doesn't run the unit tests. `eval --no-slice-regression` compares a labeler only with its own earlier run, so it misses a regression from `keyword` to `keyword-v2`. CI also starts from an empty database, so there would be no earlier run to compare with.
 
 ### Scope
 
@@ -323,79 +288,66 @@ depends on a stub. Depends on 2 and 3.
 
 These come from the first version of the agent (Dec 15, 2026) and still hold.
 
-**D1. Our own small agent loop, not a framework yet.** The loop is short and every message it sends is visible, which
-makes failures easy to debug. LangGraph can come later, as a port of the same loop.
+**D1. Our own small agent loop, not a framework yet.** The loop is short and every message it sends is visible, which makes failures easy to debug. LangGraph can come later, as a port of the same loop.
 
-**D2. One client for every OpenAI-compatible provider.** Groq, Ollama and OpenRouter share the same API, so changing
-provider or model is a settings change.
+**D2. One client for every OpenAI-compatible provider.** Groq, Ollama and OpenRouter share the same API, so changing provider or model is a settings change.
 
-**D3. The agent finishes by calling `submit_label`.** Small models drift in how they format text. A tool call has named
-fields that we can check, and an invalid label means no proposal.
+**D3. The agent finishes by calling `submit_label`.** Small models drift in how they format text. A tool call has named fields that we can check, and an invalid label means no proposal.
 
-**D4. Tools read the frozen snapshot, never live `items`.** Otherwise the agent's evidence would change while the content
-it is scored on doesn't. Any live tool has to be recorded before an eval uses it.
+**D4. Tools read the frozen snapshot, never live `items`.** Otherwise the agent's evidence would change while the content it is scored on doesn't. Any live tool has to be recorded before an eval uses it.
 
 **D5. Build on a small model, `gpt-oss-20b`.** It is cheap to run, and a weaker model shows tool-calling failures early.
 
-**What the first live runs showed:** items 12 and 15 got the expected label. On item 3, the model kept sending
-`{"": ""}` to `get_policy`, which takes no arguments, until the step limit. It ended with no label, so failing closed
-worked and recovering didn't. The planned fix is in the tool's design, not the prompt.
+**What the first live runs showed:** items 12 and 15 got the expected label. On item 3, the model kept sending `{"": ""}` to `get_policy`, which takes no arguments, until the step limit. It ended with no label, so failing closed worked and recovering didn't. The planned fix is in the tool's design, not the prompt.
 
 ### Proposed decisions
 
 These are proposals until this doc is approved.
 
-**D6. Record model responses as well as tool results.** The first plan was to record only tool calls, inside
-`run_tool()`. That isn't enough for CI, because the agent still needs a model to decide each step. So there are two
-recording points, one at each boundary in rule 4. Tools that read frozen data run for real in a replay.
+**D6. Record model responses as well as tool results.** The first plan was to record only tool calls, inside `run_tool()`. That isn't enough for CI, because the agent still needs a model to decide each step. So there are two recording points, one at each boundary in rule 4. Tools that read frozen data run for real in a replay.
 
-**D7. A recording is matched to the exact request.** Its key is a hash of the model name, settings, messages and tool
-schemas. If someone edits the prompt, the policy or a tool, the key no longer matches and the replay fails with
-"record again". Without this, CI would keep passing on answers to an old prompt.
+**D7. A recording is matched to the exact request.** Its key is a hash of the model name, settings, messages and tool schemas. If someone edits the prompt, the policy or a tool, the key no longer matches and the replay fails with "record again". Without this, CI would keep passing on answers to an old prompt.
 
-**D8. Recordings are JSON files in git.** Databases are gitignored, so the existing `agent_steps` table never reaches
-CI. JSON files do, and their changes show up in review.
+**D8. Recordings are JSON files in git.** Databases are gitignored, so the existing `agent_steps` table never reaches CI. JSON files do, and their changes show up in review.
 
-**D9. The agent eval always reports the automation rate next to the limits.** The limits alone would look perfect if
-the agent sent every comment to a person. See [Metrics](#metrics).
+**D9. The agent eval always reports the automation rate next to the limits.** The limits alone would look perfect if the agent sent every comment to a person. See [Metrics](#metrics).
 
-**D10. The regression baseline is a file in git.** The gate compares a new result with that file, so it works across
-labelers and on a fresh CI machine.
+**D10. The regression baseline is a file in git.** The gate compares a new result with that file, so it works across labelers and on a fresh CI machine.
 
 ## 3. Alternatives
 
-| Alternative | Why not |
-|---|---|
-| Call the live model in CI | Needs a secret, costs quota, and a failure could be the model's randomness instead of our change. |
-| Record tool calls only | The model would still have to be live. See D6. |
-| Match recordings by item and step number | Simple, but a prompt change would silently replay old answers. See D7. |
-| Count a stopped run as `ok` | Hides failures inside the true negatives. See D9. |
-| Start with LangGraph | The loop is short, and every message in it is visible. A port can come later. See D1. |
+| Alternative                                      | Why not                                                                                                     |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Call the live model in CI                        | Needs a secret, costs quota, and a failure could be the model's randomness instead of our change.           |
+| Record tool calls only                           | The model would still have to be live. See D6.                                                              |
+| Match recordings by item and step number         | Simple, but a prompt change would silently replay old answers. See D7.                                      |
+| Count a stopped run as `ok`                      | Hides failures inside the true negatives. See D9.                                                           |
+| Start with LangGraph                             | The loop is short, and every message in it is visible. A port can come later. See D1.                       |
 | Fill in the Anthropic stub in `LLMLabeler` first | `ModelClient` already reaches a working provider. One client for the labeler, agent and judge is less code. |
-| Live web demo | Needs hosting and a key. A static report made from recordings can't break. |
+| Live web demo                                    | Needs hosting and a key. A static report made from recordings can't break.                                  |
 
 ## 4. Detailed implementation
 
 Build in the order of the [components table](#components), one pull request per component. Expected files:
 
-| File | Change | Component |
-|---|---|---|
-| `src/tools.py` | Optional `section` argument on `get_policy`; later, `lookup_author` | 1, 2 |
-| `src/agent.py` | Clearer argument errors, stop on a repeated failing call; later, the tool recording point | 1, 2 |
-| `.env.example` | Add `GROQ_API_KEY` and the `CR_AGENT_*` settings | 1 |
-| `src/replay.py` | New. Recording and replaying for models and live tools | 2 |
-| `data/recordings/` | New. Recorded runs | 2 |
-| `src/agent_eval.py` | New. Runs the agent over the golden set and scores it | 3 |
-| `src/evals.py` | Baseline comparison; accept runs with no proposal | 3, 5 |
-| `seed_demo.py`, `data/golden.jsonl` | More items. The seed script writes the golden file | 4 |
-| `src/judge.py` | New. Scores the agent's reasons | 4 |
-| `src/labelers.py` | `LLMLabeler` uses `ModelClient` | 4 |
-| `data/baselines/` | New. Saved scores that the gate compares with | 5 |
-| `.github/workflows/evals.yml` | Run unit tests, the slice gate and the agent gate | 5 |
-| `src/cli.py` | One new command per feature | 2 to 7 |
-| `src/db.py` | Link an approved label to its agent run | 6 |
-| `src/report.py` | New. Writes the static HTML report | 7 |
-| `README.md`, `demo/` | Shorter README with the GIF; updated scripts | 7 |
+| File                                | Change                                                                                    | Component |
+| ----------------------------------- | ----------------------------------------------------------------------------------------- | --------- |
+| `src/tools.py`                      | Optional `section` argument on `get_policy`; later, `lookup_author`                       | 1, 2      |
+| `src/agent.py`                      | Clearer argument errors, stop on a repeated failing call; later, the tool recording point | 1, 2      |
+| `.env.example`                      | Add `GROQ_API_KEY` and the `CR_AGENT_*` settings                                          | 1         |
+| `src/replay.py`                     | New. Recording and replaying for models and live tools                                    | 2         |
+| `data/recordings/`                  | New. Recorded runs                                                                        | 2         |
+| `src/agent_eval.py`                 | New. Runs the agent over the golden set and scores it                                     | 3         |
+| `src/evals.py`                      | Baseline comparison; accept runs with no proposal                                         | 3, 5      |
+| `seed_demo.py`, `data/golden.jsonl` | More items. The seed script writes the golden file                                        | 4         |
+| `src/judge.py`                      | New. Scores the agent's reasons                                                           | 4         |
+| `src/labelers.py`                   | `LLMLabeler` uses `ModelClient`                                                           | 4         |
+| `data/baselines/`                   | New. Saved scores that the gate compares with                                             | 5         |
+| `.github/workflows/evals.yml`       | Run unit tests, the slice gate and the agent gate                                         | 5         |
+| `src/cli.py`                        | One new command per feature                                                               | 2 to 7    |
+| `src/db.py`                         | Link an approved label to its agent run                                                   | 6         |
+| `src/report.py`                     | New. Writes the static HTML report                                                        | 7         |
+| `README.md`, `demo/`                | Shorter README with the GIF; updated scripts                                              | 7         |
 
 Before a component is built, its section above turns these rows into exact steps, function signatures and tests.
 
@@ -432,13 +384,8 @@ Made on Dec 23, 2026. Sections 2 to 4 don't reflect these yet.
 
 1. **What does the judge score?** *Proposal:* whether the reason is supported by the item and the cited policy rule.
    The golden set already checks the label, so judging the label again adds little.
-2. **Where do the extra golden items come from?** Answered by decision 4 above. *Earlier proposal:* write them by hand,
-   60 to 80 in total. Real Hacker News comments are more realistic, but this repository is public, and it would publish
-   real people's comments marked "violating". The same concern applies to usernames in recordings of `lookup_author`.
-3. **Is auto-labeling in scope?** Answered by decision 1 above. *Earlier proposal:* leave it out. With 60 correct
-   `ok` items and no mistakes, the real false positive rate could still be about 5%.
-4. **Is human approval a plain command or a LangGraph port?** *Proposal:* a plain command first, because the main
-   promise depends on it. LangGraph stays optional.
-5. **What does Promptfoo add?** *Proposal:* a thin config that replays the same recordings, so there is one source of
-   truth for scores.
+2. **Where do the extra golden items come from?** Answered by decision 4 above. *Earlier proposal:* write them by hand, 60 to 80 in total. Real Hacker News comments are more realistic, but this repository is public, and it would publish real people's comments marked "violating". The same concern applies to usernames in recordings of `lookup_author`.
+3. **Is auto-labeling in scope?** Answered by decision 1 above. *Earlier proposal:* leave it out. With 60 correct `ok` items and no mistakes, the real false positive rate could still be about 5%.
+4. **Is human approval a plain command or a LangGraph port?** *Proposal:* a plain command first, because the main promise depends on it. LangGraph stays optional.
+5. **What does Promptfoo add?** *Proposal:* a thin config that replays the same recordings, so there is one source of truth for scores.
 6. **What are the pass marks for the agent?** Answered by the limits in [Metrics](#metrics).
