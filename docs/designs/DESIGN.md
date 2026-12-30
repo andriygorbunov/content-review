@@ -2,7 +2,7 @@
 
 **Status:** in discussion, not ready to build from.
 
-This is the design for the whole platform, including each component.
+This is the design for the whole platform. Each phase gets its own detailed doc, linked from the [components table](#components). [Phase 1](phase-1.md) is written, and later components are only outlined here.
 
 The problem, the [metrics](#metrics) and the [build order](#components) are agreed. Each component still has to be designed and approved before it is built.
 
@@ -106,7 +106,6 @@ flowchart LR
     LOOP --> TOOLS[run_tool]
   end
   MODEL <--> CASS[(recordings<br/>JSON in git)]
-  TOOLS <-->|live tools only| CASS
   LOOP --> OUT[proposal or stop]
   OUT --> GATE{sure enough?}
   GATE -->|yes| LABELS[(labels)]
@@ -141,8 +140,8 @@ We keep what already works and build on top of it, in four phases with one pull 
 
 | Phase | # | Component | Builds on | What it shows when done | Status |
 |---|---|---|---|---|---|
-| 1 | 1 | Agent robustness | agent loop, tools, model client | item 3 completes three times in a row | not designed |
-| 1 | 2 | Record and replay | the saved trace of each run | the same run with no network and no key | not designed |
+| [1](phase-1.md) | 1 | Agent robustness | agent loop, tools, model client | item 3 completes three times in a row | proposed |
+| [1](phase-1.md) | 2 | Record and replay | the saved trace of each run | the same run with no network and no key | proposed |
 | 2 | 3 | Golden set | frozen snapshots, 18 golden answers | about 300 more comments with checked answers | not designed |
 | 2 | 4 | Agent eval | `eval` and `sweep` | automation rate, precision and recall | not designed |
 | 3 | 5 | Human review | the review commands | unsure comments wait for a person | not designed |
@@ -153,46 +152,11 @@ We keep what already works and build on top of it, in four phases with one pull 
 
 #### 1. Agent robustness
 
-The default model sometimes sends broken arguments, and repeats them until the step limit. The error it gets back doesn't
-say which arguments the tool accepts, and nothing notices that the same call keeps failing. `.env.example` also doesn't
-list `GROQ_API_KEY`, which the agent needs by default.
-
-*Ideas so far*
-
-- `get_policy` gets an optional `section` argument, so the model never faces a tool with no arguments.
-- When arguments are wrong, `run_tool()` lists the ones the tool accepts, read from `TOOLS`.
-- The same failing call twice in a row stops the run with its own reason, separate from the step limit.
-- A test checks that the invalid JSON error tells the model how to fix it. Today's test only checks that the call fails.
-- The model runs locally through Ollama, with a context size that we set ourselves.
-- CI runs the unit tests on every push.
-
-*Open questions*
-
-- Which section names does `policy.md` offer, and what happens with an unknown one?
-- Does "the same call" mean the same tool with the same arguments, or any failure of that tool?
-- The failure is intermittent. How many clean live runs of item 3 count as fixed?
+The model sometimes sends broken arguments and repeats them until the step limit. The agent will ignore arguments for a tool that takes none, explain other argument errors clearly, and stop with its own reason when it is stuck. Design: [phase 1](phase-1.md).
 
 #### 2. Record and replay
 
-An agent run can't be repeated. The snapshot fixes the content, but each run calls a live model. CI has no key, so it
-can't run the agent at all. `agent_steps` stores what happened, but nothing can play it back, and the database is
-gitignored. Depends on 1.
-
-*Ideas so far*
-
-- Follow D6, D7 and D8 below.
-- Recording and replaying wrap a `ModelClient`, so the agent loop doesn't change for model calls.
-- `lookup_author` is the first live tool, and the only one whose results are recorded.
-- Each recording keeps the token counts and the time each model call took, for the P2 cost and latency
-  [metrics](#metrics). The trace already saves tokens, but not time.
-
-*Open questions*
-
-- What exactly goes into the request key, and in what stable order?
-- One file per run, or one per request?
-- Is a missing recording a hard error everywhere, or only in CI?
-- Which author fields are needed, and can the username be left out of the file?
-- The seed's authors are made up. Which snapshot does `lookup_author` run on?
+An agent run can't be repeated, because each run calls a live model. A run will be recorded once as a JSON file in git, and replayed with the same agent and tools but no model. Depends on 1. Design: [phase 1](phase-1.md).
 
 #### 3. Golden set
 
@@ -330,9 +294,9 @@ These come from the first version of the agent (Dec 15, 2026) and still hold.
 
 These are proposals until this doc is approved.
 
-**D6. Record model responses as well as tool results.** The first plan was to record only tool calls, inside `run_tool()`. That isn't enough for CI, because the agent still needs a model to decide each step. So there are two recording points, one at each boundary in rule 4. Tools that read frozen data run for real in a replay.
+**D6. Record the model's responses, not the tool results.** The agent needs a model to decide each step, so CI can't run it without recorded responses. Our tools read only frozen data, so they run for real in a replay, and that tests them too. If we ever add a tool that reads live data, its results have to be recorded as well.
 
-**D7. A recording is matched to the exact request.** Its key is a hash of the model name, settings, messages and tool schemas. If someone edits the prompt, the policy or a tool, the key no longer matches and the replay fails with "record again". Without this, CI would keep passing on answers to an old prompt.
+**D7. A recording is matched to the exact request.** Each request has a fingerprint of its settings, messages and tool schemas. If someone edits the prompt, a tool or a policy the agent read, the fingerprint no longer matches and the replay fails with "record again". Without this, CI would keep passing on answers to an old prompt.
 
 **D8. Recordings are JSON files in git.** Databases are gitignored, so the existing `agent_steps` table never reaches CI. JSON files do, and their changes show up in review.
 
@@ -354,17 +318,11 @@ These are proposals until this doc is approved.
 
 ## 4. Detailed implementation
 
-Build in the four phases of the [components table](#components), one pull request per phase, with separate commits for each component. Expected files:
+Build in the four phases of the [components table](#components), one pull request per phase, with separate commits for each component. Phase 1 has its files, tests and build order in [its own doc](phase-1.md). Expected files for the later phases:
 
 | File | Change | Component |
 |---|---|---|
-| `src/tools.py` | Optional `section` argument on `get_policy`; later, `lookup_author` | 1, 2 |
-| `src/agent.py` | Clearer argument errors, stop on a repeated failing call; later, the tool recording point | 1, 2 |
-| `src/models.py` | Settings for local models; save the time of each call | 1, 2 |
-| `.env.example` | Add `GROQ_API_KEY` and the `CR_AGENT_*` settings | 1 |
-| `.github/workflows/evals.yml` | Run the unit tests; later, the slice gate and the agent gate | 1, 7 |
-| `src/replay.py` | New. Recording and replaying for models and live tools | 2 |
-| `data/recordings/` | New. Recorded runs | 2 |
+| `.github/workflows/evals.yml` | The slice gate and the agent gate | 7 |
 | `seed_demo.py`, `data/` | More items, with the rule each one breaks and its set. The seed script writes the golden file | 3 |
 | `policy.md` | Widen rule 1 | 3 |
 | `src/agent_eval.py` | New. Runs the agent over the golden set, picks cutoffs and scores it | 4 |
@@ -374,10 +332,10 @@ Build in the four phases of the [components table](#components), one pull reques
 | `data/baselines/` | New. Saved scores that the gate compares with | 7 |
 | `src/report.py` | New. Writes the static HTML report | 8 |
 | `README.md`, `demo/` | Shorter README with the GIF; updated scripts | 8 |
-| `src/cli.py` | New commands, and fixes to the review commands | 2 to 8 |
+| `src/cli.py` | New commands, and fixes to the review commands | 4 to 8 |
 | `src/judge.py`, `src/labelers.py` | New judge; `LLMLabeler` uses `ModelClient` | 9 |
 
-Before a component is built, its section above turns these rows into exact steps, function signatures and tests.
+Before a phase is built, its own doc turns these rows into exact steps, function signatures and tests.
 
 ### Done when
 
@@ -409,12 +367,13 @@ Made on Dec 23, 2026, unless noted.
 5. **Models can run locally through Ollama**, so that recording isn't held back by a daily request limit.
 6. **The [metrics](#metrics) are agreed:** automation rate is the top line, and precision and recall are limits.
 7. **Build on what exists, in four phases with one pull request each** (Dec 30). The LLM judge comes after the demo.
+8. **Each phase has its own design doc** (Dec 30). This doc keeps the shared parts and links to them.
 
 ### Open questions
 
 1. **What does the judge score?** *Proposal:* whether the reason is supported by the item and the cited policy rule.
    The golden set already checks the label, so judging the label again adds little.
-2. **Where do the extra golden items come from?** Answered by decision 4 above. *Earlier proposal:* write them by hand, 60 to 80 in total. Real Hacker News comments are more realistic, but this repository is public, and it would publish real people's comments marked "violating". The same concern applies to usernames in recordings of `lookup_author`.
+2. **Where do the extra golden items come from?** Answered by decision 4 above. *Earlier proposal:* write them by hand, 60 to 80 in total. Real Hacker News comments are more realistic, but this repository is public, and it would publish real people's comments marked "violating".
 3. **Is auto-labeling in scope?** Answered by decision 1 above. *Earlier proposal:* leave it out. With 60 correct `ok` items and no mistakes, the real false positive rate could still be about 5%.
 4. **Is human approval a plain command or a LangGraph port?** *Proposal:* a plain command first, because the main promise depends on it. LangGraph stays optional.
 5. **What does Promptfoo add?** *Proposal:* a thin config that replays the same recordings, so there is one source of truth for scores.

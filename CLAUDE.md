@@ -2,7 +2,8 @@
 
 A content review system: an agent proposes labels, a human decides, and every change is measured on frozen data.
 
-**Design first.** `docs/designs/DESIGN.md` is the only design doc. It covers every component and its status.
+**Design first.** `docs/designs/DESIGN.md` is the main design doc. It covers the whole platform and each component's status.
+Each phase has its own detailed doc next to it, such as `phase-1.md`, linked from there.
 
 - Don't write code for a component until the design and that component are both marked `approved` there.
 - While designing, ask questions and challenge the idea. Don't just agree. Prose and diagrams, no code.
