@@ -102,28 +102,50 @@ class Trace:
 # ════════════════════════════════════════════════════════════════════
 
 def run_tool(name, args, ctx):
-    """Run one tool call. The single choke point: record/replay plugs in here.
+    """Run one tool call. The single way the agent calls a tool.
 
-    Must return a ToolResult and must NEVER raise:
-      1. unknown `name`          -> ToolResult(False, None, "error: unknown tool ...")
+    Must return a ToolResult.ValueError becomes error text, anything else is raised:
+      1. unknown `name`         -> ToolResult(False, None, "error: unknown tool ...")
                                     (mention which tools exist, so the model can fix it)
       2. call REGISTRY[name](ctx, **args)
-      3. ValueError or TypeError -> ToolResult(False, None, f"error: {e}")
-                                    (TypeError = the model sent wrong/extra arguments)
-      4. success                 -> ToolResult(True, value, text)
+      3. ValueError             -> ToolResult(False, None, f"error: {e}")
+      4. Any other exception, including TypeError              -> raises
+      5. success                -> ToolResult(True, value, text)
                                     text = value if it's a str, else json.dumps(value)
     """
     if name not in REGISTRY:
         return ToolResult(False, None, f"error: unknown tool name: {name}, valid tool names: {list(REGISTRY)}")
+    tool_schema = next((t["function"] for t in TOOLS if t["function"]["name"] == name), None)
+    if tool_schema is None:     # drift between REGISTRY and TOOLS is our bug, not the model's
+        raise KeyError(f"{name} is in REGISTRY but not in TOOLS")
+    tool_params = tool_schema["parameters"]["properties"]        # {"item_id": {...}}
+    if not tool_params:
+        return _call_tool(name, {}, ctx)    
     if "_invalid_json" in args:
         return ToolResult(
             False, None,
             f"error: your arguments for {name} were not valid JSON: "
             f"{args['_invalid_json']!r}. Call {name} again with a JSON object "
             f"as arguments; use {{}} if the tool takes no arguments.")
+    unknown, missing = [], []
+    for param in tool_params:
+        if param not in args:
+            missing.append(param)
+    for arg in args:
+        if arg not in tool_params:
+            unknown.append(arg)
+    if unknown or missing:
+        return ToolResult(
+            False, None,
+            (f"error: {name} takes: {', '.join(tool_params)}."
+            + (f" Unknown: {', '.join(unknown)}." if unknown else "")
+            + (f" Missing: {', '.join(missing)}." if missing else "")))
+    return _call_tool(name, args, ctx)
+
+def _call_tool(name, args, ctx):
     try:
         result = REGISTRY[name](ctx, **args)
-    except (ValueError, TypeError) as e:
+    except ValueError as e:
         return ToolResult(False, None, f"error: {e}")
     return ToolResult(True, result, result if isinstance(result, str) else json.dumps(result))
 

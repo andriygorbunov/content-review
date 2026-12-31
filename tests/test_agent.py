@@ -18,8 +18,8 @@ from unittest import mock
 from src import db, fetch, freeze
 from src.agent import NUDGE, Trace, agent, run_tool
 from src.models import FakeClient, ModelResponse, ToolCall, call, say
-from src.tools import (REGISTRY, ToolContext, ToolResult, get_policy, get_thread_context,
-                       submit_label)
+from src.tools import (REGISTRY, TOOLS, ToolContext, ToolResult, get_policy,
+                       get_thread_context, submit_label)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -50,6 +50,11 @@ def make_ctx():
 class ToolTests(unittest.TestCase):
     def setUp(self):
         self.ctx = make_ctx()
+
+    def test_every_tool_has_both_a_function_and_a_schema(self):
+        # A tool in REGISTRY only would crash run_tool(). A tool in TOOLS only
+        # would be offered to the model and then reported as unknown.
+        self.assertEqual(set(REGISTRY), {t["function"]["name"] for t in TOOLS})
 
     def test_thread_context_walks_the_parent_chain(self):
         out = get_thread_context(self.ctx, "6")
@@ -256,6 +261,12 @@ class RunToolTests(unittest.TestCase):
         with mock.patch.dict(REGISTRY, {"get_thread_context": broken}):
             with self.assertRaises(sqlite3.OperationalError):
                 run_tool("get_thread_context", {"item_id": "6"}, self.ctx)
+
+    def test_a_tool_missing_from_tools_is_raised_with_a_clear_message(self):
+        # Drift between REGISTRY and TOOLS is our bug: raise, and say what's wrong.
+        with mock.patch.dict(REGISTRY, {"ghost": lambda ctx: "boo"}):
+            with self.assertRaisesRegex(KeyError, "ghost is in REGISTRY but not in TOOLS"):
+                run_tool("ghost", {}, self.ctx)
 
     def test_too_large_confidence_is_error_text_not_a_crash(self):
         r = run_tool("submit_label", {**GOOD_LABEL, "confidence": 10 ** 400}, self.ctx)
